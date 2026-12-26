@@ -1,13 +1,13 @@
-// 표준 CDP만으로 페이지를 텍스트로 읽고 요소 번호로 누른다.
+// Reads a page as text and presses by element number with only standard CDP.
 import { sleep } from './harness.mjs'
 
 const INTERACTIVE = new Set(
   'button link textbox searchbox combobox listbox checkbox radio switch slider spinbutton menuitem tab option'.split(' '),
 )
-const stale = (why) => Object.assign(new Error(`페이지가 바뀌었다. 다시 읽어야 한다: ${why}`), { code: 'stale_ref' })
+const stale = (why) => Object.assign(new Error(`The page changed. Read it again: ${why}`), { code: 'stale_ref' })
 const children = new WeakMap()
 
-/** 다른 프로세스의 iframe에 붙는다. 세션 id → 부모 세션 id. */
+/** Attaches to iframes in other processes. Session id → parent session id. */
 export async function attachFrames(page) {
   const sessions = new Map()
   children.set(page, sessions)
@@ -67,10 +67,10 @@ async function center(page, ref) {
     throw stale(e.message)
   }
   const q = quads[0]
-  if (!q) throw new Error('화면에 보이지 않는 요소')
+  if (!q) throw new Error('element not visible on screen')
   let x = (q[0] + q[2] + q[4] + q[6]) / 4
   let y = (q[1] + q[3] + q[5] + q[7]) / 4
-  // 다른 프로세스 iframe의 좌표를 맨 위 페이지 기준으로 옮긴다.
+  // Moves coordinates of iframes in other processes to the topmost page.
   for (let s = ref.sessionId; s; ) {
     const parent = children.get(page).get(s)
     const [rootFrame] = await frames(page, s)
@@ -84,15 +84,15 @@ async function center(page, ref) {
 }
 
 export async function clickRef(page, ref) {
-  if (ref.sessionId && !children.get(page).has(ref.sessionId)) throw stale('iframe이 사라짐')
+  if (ref.sessionId && !children.get(page).has(ref.sessionId)) throw stale('the iframe is gone')
   const current = (await frames(page, ref.sessionId)).find((f) => f.id === ref.frameId)
-  if (current?.loaderId !== ref.loaderId) throw stale('문서가 바뀜')
+  if (current?.loaderId !== ref.loaderId) throw stale('the document changed')
   try {
     await page.cdp('DOM.scrollIntoViewIfNeeded', { backendNodeId: ref.backendNodeId }, ref.sessionId)
   } catch (e) {
     throw stale(e.message)
   }
-  // 스크롤이 멈춰 좌표가 두 번 같을 때 누른다.
+  // Presses once scrolling has stopped and the coordinates are the same twice.
   let at = await center(page, ref)
   for (let i = 0; i < 20; i += 1) {
     await sleep(50)

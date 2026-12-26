@@ -1,8 +1,8 @@
 /**
- * D0 관문. 결과는 관문마다 JSON 한 줄이다.
- *   gates.mjs [--only 이름] [--system-conpty]
- *   gates.mjs --hold <폴더>    셸을 띄워 두고 끝난다
- *   gates.mjs --resume <폴더>  그 셸에 다시 붙어 확인하고 정리한다
+ * D0 gates. The result is one line of JSON per gate.
+ *   gates.mjs [--only name] [--system-conpty]
+ *   gates.mjs --hold <folder>    starts a shell, leaves it running and exits
+ *   gates.mjs --resume <folder>  reattaches to that shell, checks it and cleans up
  */
 import { execFile } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync, writeSync } from 'node:fs'
@@ -38,12 +38,12 @@ const shell = (cwd: string): Shell =>
         cwd,
       }
     : { file: '/bin/sh', args: [], cwd }
-/** 빨리 뜨는 셸. ConPTY를 많이 여닫을 때 쓴다. */
+/** A shell that starts quickly. Used when opening and closing ConPTY many times. */
 const lightShell = (cwd: string): Shell =>
   win ? { file: join(process.env.SystemRoot ?? 'C:\\Windows', 'System32\\cmd.exe'), args: ['/d'], cwd } : shell(cwd)
 const ENTER = win ? '\r' : '\n'
 const PROMPT = win ? /[A-Z]:\\[^\n]*>/ : /[$#] ?$/m
-/** 결과 문자열은 명령 줄에 그대로 나오지 않게 쪼갠다. 입력 메아리를 출력으로 세지 않기 위해서다. */
+/** The result string is split so that it does not appear as is on the command line, so that the input echo is not counted as output. */
 const print = (a: string, b: string) => (win ? `Write-Output ('${a}'+'${b}')` : `printf '%s%s\\n' '${a}' '${b}'`)
 const pause = (seconds: number) => (win ? `Start-Sleep ${seconds}` : `sleep ${seconds}`)
 
@@ -58,7 +58,7 @@ async function until(check: () => boolean | Promise<boolean>, ms: number): Promi
 }
 const count = (text: string, part: string) => text.split(part).length - 1
 const ready = async (d: Daemon, id: string) => {
-  if (!(await until(async () => PROMPT.test(await d.screen(id)), 15_000))) throw new Error('프롬프트가 나오지 않았다')
+  if (!(await until(async () => PROMPT.test(await d.screen(id)), 15_000))) throw new Error('the prompt did not appear')
 }
 const shows = (d: Daemon, id: string, text: string, ms = 10_000) =>
   until(async () => (await d.screen(id)).includes(text), ms)
@@ -244,7 +244,7 @@ async function resumeHeld(dir: string): Promise<{ pass: boolean; detail: Detail 
   const held = readHold(dir)
   const hostAlive = isAlive(held.hostPid)
   const daemonAlive = isAlive(held.daemonPid)
-  // 우리가 띄워 둔 데몬이다. 다시 붙어 보려고 끝낸다.
+  // This is the daemon we left running. End it to try reattaching.
   if (daemonAlive) process.kill(held.daemonPid, 'SIGKILL')
   const d = await spawnDaemon(dir, files)
   const s = (await d.list()).find((x) => x.id === held.id)
@@ -258,11 +258,11 @@ async function resumeHeld(dir: string): Promise<{ pass: boolean; detail: Detail 
   return { pass: samePid && input, detail: { daemonAlive, hostAlive, samePid, input } }
 }
 
-/** Windows 파이프에서는 console.log 뒤 바로 끝내면 출력이 사라져 동기로 쓴다. */
+/** On Windows pipes, exiting right after console.log loses the output, so write synchronously. */
 const report = (result: object) => writeSync(1, `${JSON.stringify(result)}\n`)
 
-/** 결과에 사용자 이름이 든 경로를 남기지 않는다. */
-const hidePaths = (text: string) => text.replace(/[A-Za-z]:\\[^>\n"']*|\/(Users|home|private|var)\/[^\s>"']*/g, '<경로>')
+/** Do not leave paths containing the user name in the results. */
+const hidePaths = (text: string) => text.replace(/[A-Za-z]:\\[^>\n"']*|\/(Users|home|private|var)\/[^\s>"']*/g, '<path>')
 
 const secondDaemon: Gate = async (dir) => {
   const a = await spawnDaemon(dir, files)
@@ -270,7 +270,7 @@ const secondDaemon: Gate = async (dir) => {
   await ready(a, s.id)
   const rejected = await spawnDaemon(dir, files).then(
     async (b) => (await b.kill(), false),
-    (e: Error) => e.message.includes('호스트가 연결을 받지 않았다'),
+    (e: Error) => e.message.includes('the host did not accept the connection'),
   )
   await a.write(s.id, `${print('FIRST', '-42')}${ENTER}`)
   const firstWorks = await shows(a, s.id, 'FIRST-42')
@@ -300,8 +300,8 @@ async function runGate(name: string): Promise<boolean> {
     result = { pass: false, detail: { error: hidePaths((e as Error).message) } }
   }
   report({ gate: name, pass: result.pass, ms: Math.round(performance.now() - from), detail: result.detail })
-  // 실패한 관문의 폴더에는 원인을 볼 기록이 있으므로 남긴다.
-  // rmSync는 Windows에서 한글 경로를 받으면 Node를 죽인다(24.11.0에서 확인).
+  // Folders of failed gates are kept because they hold records for finding the cause.
+  // rmSync kills Node on Windows when given a Korean path (confirmed on 24.11.0).
   if (result.pass) await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
   return result.pass
 }
@@ -317,9 +317,9 @@ if (holdDir) {
   process.exit(r.pass ? 0 : 1)
 } else {
   const only = option('--only')
-  for (const n of only?.split(',') ?? []) if (!gates[n]) throw new Error(`모르는 관문: ${n}`)
+  for (const n of only?.split(',') ?? []) if (!gates[n]) throw new Error(`unknown gate: ${n}`)
   const names = only ? only.split(',') : Object.keys(gates)
-  // 시간을 재는 관문은 혼자 돌리고, 나머지는 폴더와 호스트가 서로 달라 함께 돌린다.
+  // Gates that measure time run alone, and the rest run together because their folders and hosts differ.
   const alone = names.filter((n) => n === 'first-prompt')
   const results = [
     ...(alone.length ? [await runGate('first-prompt')] : []),

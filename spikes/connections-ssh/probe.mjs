@@ -1,4 +1,4 @@
-// 버리는 시험: ssh2가 Node와 Electron의 Node에서 필요한 일을 하는지 본다.
+// Throwaway test: sees whether ssh2 does what is needed in Node and in Electron's Node.
 import { createRequire } from 'node:module'
 import net from 'node:net'
 import { spawn, execFileSync } from 'node:child_process'
@@ -94,7 +94,7 @@ if (process.platform !== 'win32') {
   agent.kill('SIGTERM'); rmSync(dir, { recursive: true, force: true })
 }
 
-// 셸, 크기, 채널 둘
+// Shell, size, two channels
 {
   const { c } = await connect({ password: 'pw' })
   const shell = (cols, rows) => new Promise((res, rej) => c.shell({ term: 'xterm-256color', cols, rows }, (e, s) => (e ? rej(e) : res(s))))
@@ -112,7 +112,7 @@ if (process.platform !== 'win32') {
   c.end()
 }
 
-// 살아 있음 확인: 중간에서 전달을 멈춘다
+// Keepalive check: stop forwarding midway
 {
   let stall = false
   const proxy = net.createServer((s) => {

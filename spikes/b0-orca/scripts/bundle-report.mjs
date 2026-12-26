@@ -1,4 +1,4 @@
-// src/orca.ts를 묶어 out/orca.mjs를 만들고, 클론에서 끌려온 파일 수와 외부 패키지를 보고한다.
+// Bundles src/orca.ts into out/orca.mjs and reports the number of files pulled in from the clone and the external packages.
 import { build } from 'esbuild'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

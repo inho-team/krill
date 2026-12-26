@@ -1,193 +1,193 @@
-# krill 설계 (재시작판, 초안)
+# krill design (restart edition, draft)
 
-- 날짜: 2026-12-18
-- 상태: 초안(사용자 승인 전)
-- 근거 문서: [docs/analysis/](../../analysis/README.md) — 특히 01(시안 명세), 02·03(orca), 06(t3code), 09(데스크톱 스택 실측)
+- Date: 2026-12-18
+- Status: draft (not yet approved by the user)
+- Sources: [docs/analysis/](../../analysis/README.md), especially 01 (mockup spec), 02 and 03 (orca), 06 (t3code), 09 (desktop stack measurements)
 
-## 1. 의도
+## 1. Intent
 
-krill은 혼자 쓰는 ADE(Agent Development Environment)다. 실제 일(터미널, 에이전트, 워크트리)은 각 기기에서 평소처럼 켜 두는 **orca 앱이 도구로서** 맡는다. krill은 그 orca들을 **한 화면으로 묶고, 어디서든(폰 브라우저 포함) 열 수 있게 개방하는 층**이다. 나중에는 orca에 없는 개념(팀·팀원, 티켓, 워크플로우)을 그 위에 더한다.
+krill is an ADE (Agent Development Environment) for one person. The actual work (terminals, agents, worktrees) is done by the **orca app as a tool**, which you keep running on each device as usual. krill is the layer that **brings those orcas together on one screen and opens them up so you can reach them from anywhere (including a phone browser)**. Later it adds concepts orca does not have (teams and members, tickets, workflows) on top.
 
-이전 krill은 데몬·PTY·에이전트 엔진을 Rust로 직접 만들었고, 데스크톱 GUI(gpui)가 사용자 시안을 재현하지 못했다. 이번에는 엔진을 orca에 맡기고, 화면을 시안과 같은 웹 기술(React)로 만든다.
+The previous krill built its own daemon, PTY and agent engine in Rust, and its desktop GUI (gpui) could not reproduce the user's mockup. This time the engine is left to orca, and the screens are built with the same web technology (React) as the mockup.
 
-## 2. 목표, 비목표, 반목표
+## 2. Goals, non-goals, anti-goals
 
-**목표**
-- 사용자 시안(「krill ADE 레이아웃 개선」, [01-design-mockup.md](../../analysis/01-design-mockup.md))을 데스크톱과 모바일에서 그대로 재현한다.
-- 여러 기기의 orca를 한 화면에서 다룬다(시안 상태 표시줄의 "이 컴퓨터 + 원격").
-- 폰 브라우저로 Tailscale 또는 Cloudflare 도메인을 통해 밖에서 접속한다.
-- 폰과 태블릿에서 맥북 krill의 모든 기능을 제어한다. 기능을 줄인 화면을 만들지 않는다. 다른 점은 실제 작업이 맥북과 연결된 기기에서 돈다는 것뿐이다(사용자 결정 2026-12-20, [원격 동등화 설계](2026-12-20-krill-remote-parity-design.md)).
-- 묶음 단위로 만들고, 묶음마다 실제로 설치해 써 보고 다음 묶음을 정한다.
+**Goals**
+- Reproduce the user's mockup ("krill ADE layout improvements", [01-design-mockup.md](../../analysis/01-design-mockup.md)) exactly on desktop and mobile.
+- Work with orca on several devices from one screen ("this computer + remote" in the mockup's status bar).
+- Connect from outside with a phone browser, through Tailscale or a Cloudflare domain.
+- Control every feature of krill on the local Mac from a phone or tablet. Do not build reduced screens. The only difference is that the actual work runs on the local Mac and the connected devices (user decision 2026-12-20, [remote parity design](2026-12-20-krill-remote-parity-design.md)).
+- Build in bundles. Install and use each bundle for real before deciding on the next one.
 
-**비목표**
-- 터미널·PTY·에이전트 구동 엔진을 krill이 직접 만드는 것. orca가 맡는다. Windows 터미널은 예외다([데몬 설계](2026-12-19-krill-daemon-design.md) 참고). orca 앱이 없는 서버에 붙는 SSH 터미널도 예외다. 서버가 SSH 세션을 직접 쥐고, PTY는 상대 서버가 연다([연결 설계](2026-12-25-pitter-connections-design.md), 사용자 결정 2026-12-25).
-- krill 전용 orca 데몬(`orca serve`)을 따로 띄우는 것. 켜 둔 orca 앱에 붙는다(사용자 결정).
-- 모바일 네이티브 앱. 폰과 태블릿은 홈 화면에 설치하는 웹앱(PWA)으로 쓴다(사용자 재확인 2026-12-20).
-- Linux 데스크톱 앱(이전 결정대로 보류).
+**Non-goals**
+- krill building its own engine to run terminals, PTYs or agents. orca does that. Windows terminals are an exception (see the [daemon design](2026-12-19-krill-daemon-design.md)). SSH terminals to servers without the orca app are also an exception: the server holds the SSH session itself, and the other server opens the PTY ([connections design](2026-12-25-pitter-connections-design.md), user decision 2026-12-25).
+- Running a separate orca daemon (`orca serve`) just for krill. It attaches to the orca app that is already running (user decision).
+- A native mobile app. Phones and tablets use a web app (PWA) installed on the home screen (reconfirmed by the user 2026-12-20).
+- A Linux desktop app (on hold, as decided before).
 
-**반목표(돌아가더라도 실패로 보는 것)**
-- 화면이 시안과 다르다(배치, 크기, 색, 문구, 글꼴).
-- orca를 업데이트했을 때 krill이 말없이 깨진다. 깨지면 즉시, 원인이 보이게 깨져야 한다.
-- 인터넷에 열린 주소로 인증 없이 터미널에 들어갈 수 있다.
+**Anti-goals (count as failure even if everything runs)**
+- The screens differ from the mockup (layout, sizes, colors, copy, fonts).
+- krill breaks silently when orca is updated. If it breaks, it must break immediately and show the cause.
+- Someone can get into a terminal without authentication through an address open to the internet.
 
-## 3. 제약
+## 3. Constraints
 
-- 사용자 1명. 줄이려는 무거움은 상주 메모리다.
-- orca 런타임 RPC는 공개 문서가 없는 내부 프로토콜이고 업데이트가 잦다(분석 기준 v1.4.214). MIT라 소스를 읽고 가져다 쓰는 것은 문제없다(고지 유지).
-- orca는 평소처럼 최신으로 쓴다(사용자 결정). krill이 따라간다.
-- krill 서버는 맥북에서 돈다(사용자 결정). 맥북이 잠들면 폰에서 접속할 수 없다.
-- iPhone 웹 푸시는 홈 화면에 추가한 웹앱에서만 동작한다.
+- One user. The weight we want to cut is resident memory.
+- The orca runtime RPC is an internal protocol with no public documentation, and it is updated often (v1.4.214 at the time of analysis). orca is MIT, so reading and reusing the source is fine (keep the notice).
+- orca is kept up to date as usual (user decision). krill follows it.
+- The krill server runs on the local Mac (user decision). When the local Mac sleeps, the phone cannot connect.
+- iPhone web push works only in a web app added to the home screen.
 
-## 4. 접근 방식
+## 4. Approach
 
-### 4.1 화면·서버 기술 — 결정: Electron 앱이 TypeScript 서버를 품는다
+### 4.1 Screen and server technology. Decision: the Electron app contains the TypeScript server
 
-| 후보 | 장점 | 단점 |
+| Candidate | Pros | Cons |
 |---|---|---|
-| gpui(Rust 네이티브) + Rust 서버 | 메모리 최저(약 57 MB) | 위젯을 전부 직접 만들어야 하고 이전에 시안 재현 실패. orca 프로토콜을 Rust로 다시 짜야 함 |
-| Tauri + Rust 서버 | 1창 149 MB, 번들 4.3 MB | orca 프로토콜을 Rust로 다시 짜야 함(따라가기와 상극). TS로 짜면 Node 서버를 따로 띄워야 해 149 MB + 추가 프로세스 |
-| **Electron + 내장 Node 서버** | orca의 TS 클라이언트 코드(페어링·E2EE·RPC)를 그대로 재사용. 프로세스 하나가 앱이자 서버 | 1창 200 MB(실측), 번들 253 MB |
+| gpui (native Rust) + Rust server | Lowest memory (about 57 MB) | Every widget has to be built by hand, and it already failed to reproduce the mockup. The orca protocol has to be rewritten in Rust |
+| Tauri + Rust server | 149 MB for 1 window, 4.3 MB bundle | The orca protocol has to be rewritten in Rust (which works against following orca). Writing it in TS means running a separate Node server, so 149 MB + an extra process |
+| **Electron + built-in Node server** | Reuses orca's TS client code (pairing, E2EE, RPC) as is. One process is both app and server | 200 MB for 1 window (measured), 253 MB bundle |
 
-사용자가 Electron + TypeScript를 골랐다(2026-12-18). 처음에는 Tauri를 골랐으나, 서버를 맥북에 두고 orca 코드를 재사용하는 구성에서는 Electron 하나가 Tauri + 별도 Node보다 단순하고 메모리도 비슷하거나 가볍다(추정)는 판단으로 바꿨다. Next.js는 쓰지 않는다(WebSocket 중심 단일 화면 앱이라 SSR·라우팅 이점이 없고 상주 메모리만 늘어남).
+The user chose Electron + TypeScript (2026-12-18). Tauri was the first choice. It changed because, with the server on the local Mac and orca code reused, Electron alone is simpler than Tauri + a separate Node and uses similar or less memory (estimate). Next.js is not used (this is a single-screen app built around WebSocket, so SSR and routing bring no benefit and only add resident memory).
 
-### 4.2 orca와 붙는 방식 — 결정: 런타임 RPC 직결
+### 4.2 How to connect to orca. Decision: direct runtime RPC
 
-| 후보 | 장점 | 단점 |
+| Candidate | Pros | Cons |
 |---|---|---|
-| **런타임 RPC 직결** | 터미널 실시간 스트림·native chat을 orca 모바일 앱과 같은 통로로 받음 | 내부 프로토콜이라 orca 업데이트에 깨질 수 있음 |
-| CLI 호출(`orca terminal read/send`) | 명령 표면이 더 안정적 | 폴링이라 타이핑 반응이 느림 |
+| **Direct runtime RPC** | Gets the live terminal stream and native chat through the same channel as the orca mobile app | It is an internal protocol, so an orca update can break it |
+| CLI calls (`orca terminal read/send`) | The command surface is more stable | Polling makes typing feel slow |
 
-사용자가 런타임 RPC 직결을 골랐다. 깨짐 대책은 6.3절.
+The user chose direct runtime RPC. Section 6.3 covers what to do when it breaks.
 
-### 4.3 orca 쪽 실행 형태 — 결정: 켜 둔 orca 앱에 붙는다
+### 4.3 How orca runs. Decision: attach to the orca app that is already open
 
-| 후보 | 결과 |
+| Candidate | Result |
 |---|---|
-| **orca 앱 런타임에 페어링** | 앱에서 연 세션이 krill에도 보인다. 앱이 켜져 있어야 그 기기가 보인다 |
-| `orca serve`만 서비스로 | 항상 켜져 있지만 orca 앱을 못 쓴다 |
-| 앱과 serve를 프로필 분리 | 앱 세션이 krill에 안 보인다 |
+| **Pair with the orca app runtime** | Sessions opened in the app also show in krill. The device shows only while the app is running |
+| Only `orca serve`, as a service | Always on, but the orca app cannot be used |
+| Separate profiles for the app and serve | App sessions do not show in krill |
 
-사용자가 첫째를 골랐다("orca는 도구로 쓴다"). 모든 기기(맥북, 맥미니, Windows 파일서버)에서 같다.
+The user chose the first ("I use orca as a tool"). It is the same on every device (the local Mac, the remote Mac, the Windows host).
 
-## 5. 구성
+## 5. Structure
 
 ```
-[폰 브라우저] ── Tailscale(https) / Cloudflare Tunnel ──┐
+[phone browser] ── Tailscale(https) / Cloudflare Tunnel ──┐
                                                        ▼
-맥북: krill 데스크톱(Electron)
-  ├ main 프로세스: krill 서버(Node) ── 로컬 ──► orca 앱(맥북)
-  │    웹 UI 파일 + krill API(WS)     ── E2EE WS ─► orca 앱(맥미니)
-  │                                    └ E2EE WS ─► orca 앱(파일서버, Windows)
-  └ 창: 같은 웹 UI를 로컬 서버에서 연다
+local Mac: krill desktop (Electron)
+  ├ main process: krill server (Node) ── local ──► orca app (local Mac)
+  │    web UI files + krill API (WS)  ── E2EE WS ─► orca app (remote Mac)
+  │                                    └ E2EE WS ─► orca app (Windows host)
+  └ window: opens the same web UI from the local server
 ```
 
-### 5.1 orca(각 기기)
-- 평소처럼 orca 앱을 켜 둔다. krill은 별도 데몬을 요구하지 않는다.
-- 원격 기기(맥미니, 파일서버): orca 앱의 페어링 기능으로 krill을 클라이언트로 한 번 등록한다(페어링 코드·QR, 호스트 키 고정). 광고 주소는 테일넷 주소다.
-- 다른 기기는 그 기기의 `orca pair --address <테일넷 주소> --json`으로 받은 코드로 붙는다. 제안 하나는 클라이언트 하나만 쓸 수 있으므로 클라이언트마다 `--rotate`로 새로 받는다(B1a 확인, [11](../../analysis/11-b1a-desktop-terminal.md), 사용자 승인 2026-12-19).
-- 맥북(같은 기기)도 원격과 같은 페어링(`orca pair --address 127.0.0.1`)으로 붙는다. 로컬 런타임 소켓은 스트리밍 메서드를 받지 않는다(B0 확인, [10](../../analysis/10-b0-orca-connection.md)).
-- 같은 터미널을 orca 앱과 krill이 함께 볼 때의 크기는 orca 규칙(마지막으로 조작한 쪽이 정함)을 따른다. 폰은 6.4절.
+### 5.1 orca (each device)
+- Keep the orca app running as usual. krill does not require a separate daemon.
+- Remote devices (the remote Mac, the Windows host): register krill once as a client with the orca app's pairing feature (pairing code or QR, pinned host key). The advertised address is the tailnet address.
+- Another device is connected with a code from `orca pair --address <tailnet address> --json` on that device. One offer works for one client only, so get a new one with `--rotate` for each client (confirmed in B1a, [11](../../analysis/11-b1a-desktop-terminal.md), user approval 2026-12-19).
+- The local Mac (same device) also connects with the same pairing as remote devices (`orca pair --address 127.0.0.1`). The local runtime socket does not accept streaming methods (confirmed in B0, [10](../../analysis/10-b0-orca-connection.md)).
+- When the orca app and krill view the same terminal together, its size follows the orca rule (whoever acted last decides). For phones, see section 6.4.
 
-### 5.2 krill 서버(맥북, Electron main 프로세스 안의 Node)
-1. **orca 연결기:** 기기마다 연결을 유지·재접속한다. orca 저장소의 TS 클라이언트 코드(`src/shared/remote-runtime/` 등, MIT)를 고정 커밋에서 가져와 쓴다. 출처·라이선스 고지를 남긴다.
-2. **번역:** orca RPC를 krill API로 바꾼다. 웹 UI는 orca 프로토콜을 모른다. orca가 바뀌어도 고칠 곳은 연결기 하나다.
-3. **웹 서버:** 웹 UI 정적 파일과 krill API(WebSocket)를 내보낸다. 가벼운 Node HTTP 프레임워크(예: Hono)를 쓴다.
-4. **인증:** 6.2절.
-5. **krill 고유 상태:** SQLite 하나. 첫 묶음에는 연결 정보와 기기 토큰만 둔다. 팀·티켓·워크플로우는 이후 묶음에서 쌓는다.
-- 앱 창을 닫아도 서버는 메뉴 막대(트레이)에 남아 폰 접속을 받는다(내 판단). 완전히 끄려면 메뉴에서 종료한다.
+### 5.2 krill server (local Mac, Node inside the Electron main process)
+1. **orca connector:** keeps a connection to each device and reconnects. It takes the TS client code from the orca repository (`src/shared/remote-runtime/` and others, MIT) at a pinned commit. Source and license notices are kept.
+2. **Translation:** turns orca RPC into the krill API. The web UI does not know the orca protocol. When orca changes, the connector is the only place to fix.
+3. **Web server:** serves the static web UI files and the krill API (WebSocket). It uses a light Node HTTP framework (Hono, for example).
+4. **Authentication:** section 6.2.
+5. **krill's own state:** one SQLite database. The first bundle stores only connection details and device tokens. Teams, tickets and workflows are added in later bundles.
+- Closing the app window leaves the server in the menu bar (tray), still accepting phone connections (my call). Quit from the menu to stop it completely.
 
-### 5.3 웹 UI(TypeScript, React, Vite)
-- 시안의 `Main`(데스크톱)·`Mobile` 컴포넌트를 React + TypeScript로 옮긴다. 토큰·크기·문구는 [01-design-mockup.md](../../analysis/01-design-mockup.md)를 따른다.
-- 글꼴: 시안 글꼴(Inter, Noto Sans KR, JetBrains Mono, OFL)을 앱에 넣는다(사용자 결정). 시안이 합성하던 700 굵기도 실제 글꼴 파일로 넣는다.
-- 언어: 한국어와 영어를 모두 지원한다(사용자 결정). 시안 문구(영어)가 영어판 원문이고, 한국어판을 새로 쓴다. 설정에서 바꾸고, 기본값은 OS 언어를 따른다(내 판단).
-- 터미널 렌더러는 xterm.js. orca 터미널 구독의 첫 프레임(`type: 'scrollback'`의 `serialized`)이 xterm 직렬화 형식이라 그대로 재생된다(B0 확인).
-- 폭에 따라 데스크톱 레이아웃과 모바일 레이아웃을 고른다(같은 앱).
+### 5.3 Web UI (TypeScript, React, Vite)
+- Port the mockup's `Main` (desktop) and `Mobile` components to React + TypeScript. Tokens, sizes and copy follow [01-design-mockup.md](../../analysis/01-design-mockup.md).
+- Fonts: bundle the mockup's fonts (Inter, Noto Sans KR, JetBrains Mono, OFL) in the app (user decision). The 700 weight, which the mockup synthesized, is also included as a real font file.
+- Languages: support both Korean and English (user decision). The mockup copy (English) is the source for the English version, and the Korean version is written new. It can be changed in settings and follows the OS language by default (my call).
+- The terminal renderer is xterm.js. The first frame of an orca terminal subscription (`serialized` in `type: 'scrollback'`) is in xterm's serialization format, so it replays as is (confirmed in B0).
+- The desktop or mobile layout is chosen by width (same app).
 
-### 5.4 Electron 데스크톱(macOS 먼저)
-- 창은 krill 서버(같은 프로세스)가 내보내는 웹 UI를 연다. 폰과 화면 코드가 같다.
-- 네이티브로 할 일: OS 알림, 메뉴·단축키, 창 상태 기억, 트레이.
-- 한 창 안의 탭으로 쓰고 창을 여러 개 띄우지 않는다(창당 메모리가 크다, [09](../../analysis/09-desktop-stack-spike.md)).
+### 5.4 Electron desktop (macOS first)
+- The window opens the web UI served by the krill server (same process). The screen code is the same as on the phone.
+- Native work: OS notifications, menus and shortcuts, remembering window state, tray.
+- Work in tabs inside one window instead of opening several windows (each window uses a lot of memory, [09](../../analysis/09-desktop-stack-spike.md)).
 
-## 6. 핵심 규칙
+## 6. Core rules
 
-### 6.1 krill API(서버 ↔ 화면)
-- krill이 정의하고 버전을 매긴다. orca 형식을 그대로 흘리지 않는다.
-- 모든 항목에 어느 기기(orca)의 것인지 붙인다.
-- 터미널은 스트림(출력, 입력, 크기), 에이전트 세션은 메시지·도구 호출·승인 이벤트로 나눈다.
-- 화면 쪽은 표현 상태(선택, 펼침, 테마, 언어)만 갖는다.
+### 6.1 krill API (server ↔ screen)
+- krill defines and versions it. orca formats are not passed through as they are.
+- Every item says which device (orca) it belongs to.
+- Terminals are streams (output, input, size). Agent sessions are split into message, tool call and approval events.
+- The screen side holds only presentation state (selection, expansion, theme, language).
 
-### 6.2 인증 — 외부 접속에만(사용자 결정)
-- 맥북의 krill 창은 같은 프로세스 안이라 인증을 요구하지 않는다.
-- 서버를 외부(폰)에 열 때만 인증을 건다. 새 기기는 데스크톱 krill에서 띄운 일회용 코드·QR로 등록하고, 서버가 기기별 토큰을 발급한다(httpOnly 쿠키). 기기는 설정에서 해제한다.
-- 외부 경로는 Tailscale(`tailscale serve`로 https)이 기본이다. Cloudflare로 열 때는 Cloudflare Tunnel 앞에 Cloudflare Access를 둔다.
-- 외부 공개는 설정에서 켜고 끈다. 꺼져 있으면 서버는 localhost에만 연다.
+### 6.2 Authentication: external access only (user decision)
+- The krill window on the local Mac is in the same process, so it needs no authentication.
+- Authentication applies only when the server is opened to the outside (phone). A new device registers with a one-time code or QR shown in desktop krill, and the server issues a token per device (httpOnly cookie). Devices are removed in settings.
+- The default external path is Tailscale (https through `tailscale serve`). When opening through Cloudflare, put Cloudflare Access in front of the Cloudflare Tunnel.
+- External access is turned on and off in settings. While it is off, the server listens on localhost only.
 
-### 6.3 orca 버전 추종 — 따라가기(사용자 결정)
-- orca 업데이트를 막지 않는다.
-- krill이 가져온 orca 클라이언트 코드의 커밋과, 마지막으로 검증한 orca 버전을 저장소에 적어 둔다. B0 기준: 클론 커밋 `2bff2a6317e7cfbd7edc011fe96d4649975b696e`, 검증한 orca 앱 1.4.310(맥북)·1.4.295(맥미니), 런타임 프로토콜 3.
-- 연결할 때 orca 버전과 프로토콜 버전을 확인한다. 검증하지 않은 버전이면 화면에 경고를 띄운다(사용은 막지 않음). 모르는 응답을 받으면 조용히 넘기지 않고 어느 메서드에서 무엇이 달랐는지 오류로 보여 준다.
-- 실제 orca에 붙는 적합성 시험을 둔다: 페어링, 터미널 생성·입력·출력·크기 변경, 에이전트 세션 목록·메시지·승인. 시험은 켜 둔 orca 앱에 붙되 시험용 저장소·워크트리·터미널만 만들고 끝나면 지워 실사용 세션을 건드리지 않는다(B0 방식, 사용자 결정 2026-12-19).
-- 살아 있는 터미널은 orca와 같은 기준으로 본다: `verdict`가 있으면 `exited`가 아닌 것, 없으면(1.4.295) `connected`가 `false`가 아닌 것(B1a 확인, 사용자 승인 2026-12-19).
-- 적합성 시험은 Windows 기기에서 PowerShell로 같은 항목을 확인한다(사용자 승인 2026-12-19).
-- 연결한 orca의 버전이 바뀐 것을 알아채면 화면에 경고를 띄운다. 버전이 바뀔 때 적합성 시험을 자동으로 돌리는 것은 B1 이후 묶음에서 한다(사용자 결정 2026-12-19).
+### 6.3 Following orca versions: keep up (user decision)
+- orca updates are not blocked.
+- The repository records the commit of the orca client code krill took and the last orca version verified. As of B0: clone commit `2bff2a6317e7cfbd7edc011fe96d4649975b696e`, verified orca apps 1.4.310 (local Mac) and 1.4.295 (remote Mac), runtime protocol 3.
+- The orca version and protocol version are checked on connection. For an unverified version, the screen shows a warning (use is not blocked). An unknown response is never skipped silently: an error shows which method returned what difference.
+- Keep conformance tests that attach to a real orca: pairing; terminal create, input, output and resize; agent session list, messages and approvals. The tests attach to the running orca app but create only a test repository, worktree and terminals and delete them at the end, so sessions in real use are not touched (B0 method, user decision 2026-12-19).
+- Live terminals are judged the same way as in orca: if there is a `verdict`, anything other than `exited`; if not (1.4.295), anything where `connected` is not `false` (confirmed in B1a, user approval 2026-12-19).
+- The conformance tests check the same items with PowerShell on Windows devices (user approval 2026-12-19).
+- When krill notices that the version of a connected orca changed, it shows a warning. Running the conformance tests automatically on a version change comes in a bundle after B1 (user decision 2026-12-19).
 
-### 6.4 폰 크기 터미널
-- 이미 정한 동작을 따른다: 폰이 보면 터미널을 폰 크기로 줄이고, 떠날 때 "폰 크기 유지" 또는 "N분 뒤 복원", 데스크톱에 Restore.
-- orca의 `terminal.resizeForClient`(`mobile-fit`/`restore`)로 PTY를 폰 크기로 줄이고 되돌린다(B0 확인). 폰 화면에 보낼 출력은 krill 서버가 데스크톱 구독(JSON)으로 받아 중계한다. 폰 구독의 바이너리 출력은 조건에 따라 오지 않았다(데스크톱 구독이 없던 새 터미널).
-- orca는 폰 크기 상태와 입력권을 페어링한 기기 단위로 다루므로 krill 전체가 한 기기로 보인다. 폰 크기 동안 입력이 거절될 수 있어 B1에서 입력 경로를 정한다. 폰이 복원 없이 떠나면 orca가 75초 안에 자동 복원하지 않았으므로 "N분 뒤 복원"은 krill 서버가 직접 `restore`를 부른다(B0 관찰).
+### 6.4 Phone-size terminals
+- Follow the behavior already decided: when a phone views a terminal, shrink it to phone size; on leaving, offer "Keep phone size" or "Restore after N minutes"; show Restore on the desktop.
+- orca's `terminal.resizeForClient` (`mobile-fit`/`restore`) shrinks the PTY to phone size and restores it (confirmed in B0). The krill server receives the output for the phone screen through the desktop subscription (JSON) and relays it. Binary output on the phone subscription did not arrive in some conditions (a new terminal with no desktop subscription).
+- orca handles phone-size state and input rights per paired device, so all of krill looks like one device. Input can be refused during phone size, so B1 decides the input path. If a phone leaves without restoring, orca did not restore by itself within 75 seconds, so the krill server calls `restore` itself for "Restore after N minutes" (observed in B0).
 
-## 7. 묶음
+## 7. Bundles
 
-### B0 — 연결 검증(버리는 시험)
-orca 클라이언트 코드를 가져와 Node로 (1) 맥북 orca 앱(로컬), (2) 맥미니 orca 앱(페어링)에 붙는다. 터미널을 구독하고, 입력을 보내고, 크기를 바꾸고, 폰 뷰어로 구독해 보고, native chat 메시지를 하나 보낸다. 실사용 세션을 건드리지 않도록 시험용 워크트리·터미널만 쓴다. 결과로 5.1·5.3·6.4절의 추정을 확정한다.
+### B0: connection check (throwaway test)
+Take the orca client code and connect from Node to (1) the orca app on the local Mac (local) and (2) the orca app on the remote Mac (paired). Subscribe to a terminal, send input, change the size, subscribe as a phone viewer, and send one native chat message. Use only test worktrees and terminals so that sessions in real use are not touched. The results settle the assumptions in sections 5.1, 5.3 and 6.4.
 
-### B1 — 터미널과 에이전트 세션(첫 실사용 묶음)
-- 서버: orca 여러 대 연결, 외부 접속 인증, 웹 UI 서비스, 트레이 상주.
-- 데스크톱 화면: 헤더, 왼쪽 패널, 탭 행, 상태 표시줄을 시안대로 만든다.
-  - 왼쪽 Spaces: 기기 → 저장소 → 워크트리 트리.
-  - 왼쪽 Bots: 사용자가 만든 팀과 그 안의 Bot을 보인다(orca의 그룹과 Bot에 해당). 에이전트 작업 세션은 여기 두지 않고 왼쪽 Spaces의 워크트리 아래에 보인다.
-  - 가운데 탭: 터미널 탭(실시간 입출력, 분할 보기), 에이전트 탭, `+` 메뉴의 새 터미널·새 에이전트.
-  - 에이전트 탭: orca의 structured 세션(native chat)으로 Claude Code와 Codex를 다룬다. 메시지, 도구 호출, 승인(`Allow`/`Deny`, 데스크톱에도 둔다). 컴포저는 보내기, 정지, 승인, 모델·추론 강도, 권한, 첨부, 음성 입력을 다룬다. 권한은 기기가 받아들인 뒤에만 바뀐 것으로 보이고, 전체 허용은 한 번 더 묻는다. 첨부는 서버가 잠시 맡았다가 기기의 orca에 올리며(파일 하나 50MB, 20개, 합쳐 64MB), 그림이 아닌 파일은 글에 참조로 붙인다. 음성은 세션이 있는 기기의 orca가 글로 바꾸고, 받아쓰기를 켜거나 모델을 받는 일은 사용자가 고를 때만 한다. 세션마다 원시 터미널로 전환할 수 있다.
-  - 오른쪽 패널(Tickets·Files·Git)과 설정의 나머지 항목은 자리만 두고 "다음 묶음" 상태로 둔다.
-  - 상태 표시줄: 버전, 연결된 기기 수. 사용량(C/X/G)과 caffeinate는 orca가 주면 표시하고, 아니면 다음 묶음.
-- 모바일 화면: 세션 터미널, 세션 에이전트, 세션 목록. 하단 탭 중 Teams·Tickets는 다음 묶음.
-- 시안에 없는 화면(기기 등록 코드·QR, 서버 연결 오류와 재시도, orca 버전 경고, 기기 0대 빈 상태, 탭 분할 추가·크기 조절, 좁은 창)은 시안 토큰으로 만들고 B1 확인 때 보여 준다.
-- 한국어·영어 전환, 시안 글꼴.
-- 대상: macOS 데스크톱. 연결 대상 orca는 맥북·맥미니(macOS)와 파일서버(Windows) 모두. 설치는 맥북에 krill 앱, 폰은 Tailscale 주소.
+### B1: terminals and agent sessions (first bundle for real use)
+- Server: connect to several orcas, authenticate external access, serve the web UI, stay in the tray.
+- Desktop screen: build the header, left panel, tab row and status bar as in the mockup.
+  - Left Spaces: device → repository → worktree tree.
+  - Left Bots: shows the teams the user created and the bots in them (matching orca's groups and bots). Agent work sessions do not go here. They appear under their worktree in Spaces on the left.
+  - Center tabs: terminal tabs (live input and output, split view), agent tabs, and new terminal and new agent in the `+` menu.
+  - Agent tab: works with Claude Code and Codex through orca's structured sessions (native chat). Messages, tool calls, approvals (`Allow`/`Deny`, on desktop too). The composer handles send, stop, approvals, model and reasoning effort, permissions, attachments and voice input. A permission shows as changed only after the device accepts it, and full access asks once more. The server holds attachments briefly and uploads them to orca on the device (50MB per file, 20 files, 64MB in total). Files that are not images are added to the text as references. orca on the device that has the session turns voice into text, and dictation is turned on or a model downloaded only when the user chooses to. Each session can switch to its raw terminal.
+  - The right panel (Tickets, Files, Git) and the other settings items only have their places reserved, marked "next bundle".
+  - Status bar: version, number of connected devices. Usage (C/X/G) and caffeinate are shown if orca provides them, otherwise in the next bundle.
+- Mobile screens: session terminal, session agent, session list. Of the bottom tabs, Teams and Tickets come in the next bundle.
+- Screens not in the mockup (device registration code and QR, server connection error and retry, orca version warning, empty state with 0 devices, adding and resizing tab splits, narrow windows) are built with the mockup's tokens and shown during the B1 review.
+- Switching between Korean and English, mockup fonts.
+- Target: macOS desktop. The orcas to connect to are on the local Mac and the remote Mac (macOS) and the Windows host (Windows). Install the krill app on the local Mac; the phone uses the Tailscale address.
 
-### 이후 묶음(순서는 B1 실사용 뒤 사용자가 정함)
-Windows용 krill 데스크톱, Git·Files 패널, 팀·팀원과 Needs you, 티켓·칸반, 워크플로우, 웹 푸시, Cloudflare 공개, 설정 전체, 브라우저 탭.
+### Later bundles (the user sets the order after using B1)
+krill desktop for Windows, Git and Files panels, teams and members and Needs you, tickets and kanban, workflows, web push, Cloudflare access, full settings, browser tabs.
 
-- PWA(홈 화면 설치, Tailscale 외부 주소): B4 다음에 한다(사용자 결정 2026-12-19, [B5 PWA 설계](2026-12-19-krill-b5-pwa-design.md), 결과 [17](../../analysis/17-b5-pwa.md)).
-- 에이전트용 `krill` 명령·스킬: orca 스킬을 단계적으로 대체한다. 첫 조각은 티켓이다(사용자 결정 2026-12-19, [설계](2026-12-19-krill-cli-tickets-design.md), 결과 [21](../../analysis/21-c1-cli-tickets.md)). 둘째는 기기·워크트리·세션 조회다([설계](2026-12-19-krill-cli-lookup-design.md), 결과 [23](../../analysis/23-c2-cli-lookup.md)). 셋째는 채팅 시작과 메시지다([설계](2026-12-19-krill-cli-messages-design.md), 결과 [28](../../analysis/28-c3-cli-messages.md)). 넷째는 터미널이다([설계](2026-12-19-krill-cli-terminals-design.md), 결과 [32](../../analysis/32-c4-cli-terminals.md)). 다섯째는 다른 기기에서 쓰기다([설계](2026-12-20-krill-cli-remote-design.md), 결과 [36](../../analysis/36-c5-cli-remote.md)).
-- 시뮬레이터·에뮬레이터 칸: 가운데 칸(맥 창·폰)에서 orca 기기의 iOS 시뮬레이터·Android 에뮬레이터를 보고 조작한다(사용자 승인 2026-12-19, [설계](2026-12-19-krill-emulator-design.md), 결과 [31](../../analysis/31-emulator.md)).
+- PWA (home screen install, external Tailscale address): after B4 (user decision 2026-12-19, [B5 PWA design](2026-12-19-krill-b5-pwa-design.md), results [17](../../analysis/17-b5-pwa.md)).
+- The `krill` command and skills for agents: replace the orca skills step by step. The first piece is tickets (user decision 2026-12-19, [design](2026-12-19-krill-cli-tickets-design.md), results [21](../../analysis/21-c1-cli-tickets.md)). The second is looking up devices, worktrees and sessions ([design](2026-12-19-krill-cli-lookup-design.md), results [23](../../analysis/23-c2-cli-lookup.md)). The third is starting chats and messaging ([design](2026-12-19-krill-cli-messages-design.md), results [28](../../analysis/28-c3-cli-messages.md)). The fourth is terminals ([design](2026-12-19-krill-cli-terminals-design.md), results [32](../../analysis/32-c4-cli-terminals.md)). The fifth is use from other devices ([design](2026-12-20-krill-cli-remote-design.md), results [36](../../analysis/36-c5-cli-remote.md)).
+- Simulator and emulator pane: view and control the iOS simulators and Android emulators of orca devices in the center pane (Mac window and phone) (user approval 2026-12-19, [design](2026-12-19-krill-emulator-design.md), results [31](../../analysis/31-emulator.md)).
 
-## 8. 저장소 구성(제안)
+## 8. Repository layout (proposal)
 
 ```
-packages/protocol      krill API 타입(서버·화면 공용)
-packages/orca-client   orca 클라이언트(가져온 MIT 코드 + 적합성 시험, 출처 고지)
-packages/server        krill 서버(웹 서버, 인증, 번역, SQLite)
-apps/desktop           Electron 앱(main에서 server 실행, 트레이)
-apps/web               React 웹 UI(Vite)
-docs/                  분석·설계(한국어)
+packages/protocol      krill API types (shared by server and screens)
+packages/orca-client   orca client (MIT code taken from orca + conformance tests, attribution notice)
+packages/server        krill server (web server, authentication, translation, SQLite)
+apps/desktop           Electron app (runs the server in main, tray)
+apps/web               React web UI (Vite)
+docs/                  analysis and design (Korean)
 ```
 
-pnpm 워크스페이스로 묶는다(내 판단). 코드 규칙(lint, 타입 검사, 주석 언어, 검사 스크립트)과 프로젝트 `CLAUDE.md`는 B0 뒤 B1 착수 전에 따로 정해 승인받는다.
+They are tied together as a pnpm workspace (my call). Code rules (lint, type check, comment language, check scripts) and the project `CLAUDE.md` are decided and approved separately after B0 and before B1 starts.
 
-## 9. 검증
+## 9. Verification
 
-- 연결기: 실제 orca 적합성 시험(6.3절).
-- 화면: 시안과 같은 크기(1440×900, 390×844)로 캡처해 시안 캡처와 나란히 비교한다. 묶음마다 [01-design-mockup.md](../../analysis/01-design-mockup.md) 7.1절 "틀리기 쉬운 것"을 점검표로 쓴다.
-- 메모리: Electron 앱 전체(main·renderer·GPU) 유휴 footprint를 묶음마다 잰다.
-- 실사용: 묶음마다 실제로 설치해 쓰고 피드백을 받는다.
+- Connector: conformance tests against a real orca (section 6.3).
+- Screens: capture at the same sizes as the mockup (1440×900, 390×844) and compare side by side with captures of the mockup. For each bundle, use "Easy to get wrong" in section 7.1 of [01-design-mockup.md](../../analysis/01-design-mockup.md) as a checklist.
+- Memory: for each bundle, measure the idle footprint of the whole Electron app (main, renderer, GPU).
+- Real use: install and use each bundle for real and collect feedback.
 
-## 10. 사용자가 정할 것
+## 10. For the user to decide
 
-- krill 상주 메모리 목표값(B0·B1에서 실측 뒤 정해도 된다).
+- The target for krill's resident memory (it can be set after measuring in B0 and B1).
 
-## 11. 빌더에게 맡기는 것
+## 11. Left to the builder
 
-- krill API의 구체적 메시지 형식, 재접속·흐름 제어 세부.
-- React 상태 관리 방식, 컴포넌트 분할.
-- 창 크기·위치 기억 방식.
+- The exact message formats of the krill API, and the details of reconnection and flow control.
+- How React state is managed and how components are split.
+- How the window size and position are remembered.

@@ -1,5 +1,5 @@
-// 서버를 임시 폴더와 임시 DB로 띄우고, 화면이 쓰는 API로 실제 Claude의 답과 인용을 확인한다.
-// 실행: npx tsx spikes/knowledge-k1/serve.mts (questions.mts를 먼저 돌린다. Claude는 모두 합쳐 5번까지)
+// Starts the server with a temporary folder and a temporary DB, and checks real Claude's answers and quotations through the API the screen uses.
+// Run: npx tsx spikes/knowledge-k1/serve.mts (run questions.mts first. Up to 5 Claude runs in total)
 import { cpSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +11,7 @@ import type { AiRun } from '../../packages/server/src/knowledge/ask.js'
 import { fakeOrca } from '../../packages/server/test/fake-orca.js'
 
 const base = mkdtempSync(join(tmpdir(), 'pitter-k1-serve-'))
-const dir = join(base, '지식')
+const dir = join(base, 'Knowledge')
 cpSync('/tmp/pitter-k1-eval/small', dir, { recursive: true })
 const src = (path: string) => fileURLToPath(new URL(`../../packages/server/src/knowledge/${path}`, import.meta.url))
 const dataDir = join(base, 'data')
@@ -53,38 +53,38 @@ async function open(ai?: AiRun) {
       ;({ answer } = await api<{ answer: KnowledgeAnswer }>('GET', `/answers/${answer.id}`))
     }
     const seconds = ((answer.endedAt! - answer.createdAt) / 1000).toFixed(1)
-    console.log(`\n질문: ${question}\n  ${answer.status} ${answer.error ?? ''} ${seconds}초, 보낸 자료 ${answer.sent.length}개`)
+    console.log(`\nQuestion: ${question}\n  ${answer.status} ${answer.error ?? ''} ${seconds} s, sources sent: ${answer.sent.length}`)
     for (const s of answer.sentences) {
-      console.log(`  [${s.checked ? '확인' : '근거 확인 안 됨'}] ${s.text}`)
+      console.log(`  [${s.checked ? 'verified' : 'not verified'}] ${s.text}`)
       for (const q of s.quotes) {
-        if (!q.spot) console.log(`      원문에 없음: ${q.text}`)
+        if (!q.spot) console.log(`      not in the original: ${q.text}`)
         else {
           const { sourceId, start, end, page } = q.spot
           const at = `/topics/${topicId}/sources/${sourceId}`
           const { text } = await api<KnowledgeText>('GET', `${at}/text?start=${start}&end=${end}`)
           const same = text.replace(/\s/g, '') === q.text.normalize('NFC').replace(/\s/g, '')
-          console.log(`      ${same ? '원문과 같음' : '원문과 다름'}${page ? ` ${page}쪽` : ''}: ${text.replace(/\s+/g, ' ')}`)
+          console.log(`      ${same ? 'same as the original' : 'differs from the original'}${page ? ` page ${page}` : ''}: ${text.replace(/\s+/g, ' ')}`)
         }
       }
     }
-    if (answer.missing) console.log('  자료에 없는 것:', answer.missing)
+    if (answer.missing) console.log('  not in the sources:', answer.missing)
     return answer
   }
   return { ask, close: () => server.close() }
 }
 
-// 첫 질문은 서버가 정한 실행(index.ts)을 그대로 쓴다. 많아야 세 번이다.
+// The first question uses the run set by the server (index.ts) as is. It is three at most.
 const wired = await open()
 const first = await wired.ask('파드 템플릿을 고치면 돌고 있는 파드도 바뀌어?')
 await wired.close()
 
-// 나머지는 두 번에서 멈춘다. 서버를 다시 켠 뒤에도 앞의 대화를 잇는다.
+// The rest stop at two. The earlier conversation continues even after the server restarts.
 let runs = 0
 const counted = await open(async (prompt, signal) => {
-  if (++runs > 2) throw new Error('실행 횟수를 다 썼다')
+  if (++runs > 2) throw new Error('all runs are used up')
   return chat({ engine: 'claude' }, '', prompt, signal)
 })
 await counted.ask('그럼 새 템플릿은 어떻게 적용돼?', first.threadId)
 await counted.ask('정책 전문사서가 되려면 경력이 얼마나 필요해?')
-console.log(`\n센 실행 ${runs}번(첫 질문은 빼고)`)
+console.log(`\nruns counted: ${runs} (without the first question)`)
 await counted.close()

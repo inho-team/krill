@@ -1,117 +1,117 @@
-# krill 명령·스킬 4단계: 다른 기기에서 쓰기 설계
+# krill commands and skills, stage 4: use from other devices
 
-- 날짜: 2026-12-20
-- 상태: 연결 방식과 권한 범위 승인(사용자, 2026-12-20). 아래 "내 판단"은 검토 대상
-- 앞 단계: [티켓](2026-12-19-krill-cli-tickets-design.md), [조회](2026-12-19-krill-cli-lookup-design.md), [세션·메시지](2026-12-19-krill-cli-messages-design.md), [터미널](2026-12-19-krill-cli-terminals-design.md)
+- Date: 2026-12-20
+- Status: connection method and scope of rights approved (user, 2026-12-20). "My call" below is open to review
+- Previous stages: [tickets](2026-12-19-krill-cli-tickets-design.md), [lookup](2026-12-19-krill-cli-lookup-design.md), [sessions and messages](2026-12-19-krill-cli-messages-design.md), [terminals](2026-12-19-krill-cli-terminals-design.md)
 
-## 의도
+## Intent
 
-맥미니와 파일서버에서 도는 에이전트도 맥북에서처럼 `krill` 명령과 스킬을 쓴다. 지금은 명령이 맥북 안에서만 되고, 부른 곳이 늘 맥북이라고 가정한다.
+Agents running on the remote Mac and the Windows host use `krill` commands and skills just as on the local Mac. Today the commands work only inside the local Mac and assume the caller is always the local Mac.
 
-## 접근 방식
+## Approach
 
-| 방식 | 판단 |
+| Approach | Verdict |
 | --- | --- |
-| **A. Tailscale로 맥북 krill에 직접 접속** | 선택(사용자). 상주 프로그램이 없고 티켓과 기록이 한곳에 있다. 맥북이 잠들면 쓸 수 없다 |
-| B. 기기마다 상주 프로그램이 중계 | 맥에도 설치·업데이트할 프로그램이 생긴다 |
-| C. 기기마다 krill 앱 실행 | 티켓과 기록이 기기별로 갈라진다 |
+| **A. Connect directly to krill on the local Mac over Tailscale** | Chosen (user). No resident program, and tickets and records are in one place. Cannot be used while the local Mac sleeps |
+| B. A resident program on each device relays | Macs also get a program to install and update |
+| C. Run the krill app on each device | Tickets and records are split per device |
 
-## 확인한 사실(2026-12-20, 시험용 워크트리)
+## Confirmed facts (2026-12-20, test worktree)
 
-| 확인 | 맥미니 | 파일서버 |
+| Check | Remote Mac | Windows host |
 | --- | --- | --- |
-| Orca 앱을 Node로 실행 | 된다(v24.23.0) | 된다(v24.23.0). PowerShell에서 출력을 이어 받아야 보인다 |
-| 따로 설치된 Node | 22.23.2(nvm) | 24.19.0 |
-| 맥북의 Tailscale https 주소에 TLS 접속 | 된다 | 된다 |
-| orca 터미널의 PATH에 `~/.local/bin` | 있다 | 있다 |
-| 셸 | zsh | Windows PowerShell 5.1 |
+| Running the Orca app as Node | Works (v24.23.0) | Works (v24.23.0). In PowerShell the output shows only when piped |
+| Separately installed Node | 22.23.2 (nvm) | 24.19.0 |
+| TLS connection to the local Mac's Tailscale https address | Works | Works |
+| `~/.local/bin` in the orca terminal's PATH | Yes | Yes |
+| Shell | zsh | Windows PowerShell 5.1 |
 
-새로 설치할 프로그램은 없다. 맥미니의 채팅형 Claude 셸에서도 `~/.local/bin`, 세션 ID, https 접속이 모두 된다.
+There is no new program to install. In the shell of a chat Claude on the remote Mac, `~/.local/bin`, the session ID and the https connection all work too.
 
-파일서버에서 PowerShell 5.1, cmd, Git Bash로 한글 출력, JSON 이어 받기, 종료 코드, 표준 입력, 특수문자 인자를 확인했고 Orca 앱으로 모두 된다. PowerShell용 실행 파일이 두 가지를 맡는다.
+On the Windows host, Korean output, piping JSON, exit codes, standard input and arguments with special characters were checked in PowerShell 5.1, cmd and Git Bash, and all work with the Orca app. The launcher for PowerShell takes care of two things.
 
-- 한글 표준 입력이 `??`가 되지 않게 `$global:OutputEncoding`을 잠시 UTF-8로 바꾼다. 스크립트 안의 변수만 바꾸면 듣지 않는다.
-- 큰따옴표와 빈 인자를 PowerShell 5.1이 망가뜨리지 않게 미리 이스케이프한다.
+- It temporarily switches `$global:OutputEncoding` to UTF-8 so that Korean standard input does not become `??`. Changing only the variable inside the script has no effect.
+- It escapes double quotes and empty arguments in advance so that PowerShell 5.1 does not mangle them.
 
-## 권한
+## Rights
 
-다른 기기는 등록할 때 자기 기기에 묶인다. 서버가 토큰으로 어느 기기인지 정하므로 명령이 기기를 속일 수 없다.
+A registered device is tied to itself at registration. The server decides which device it is from the token, so a command cannot fake its device.
 
-| 명령 | 기본 | 설정에서 풀면 |
+| Command | Default | When released in settings |
 | --- | --- | --- |
-| `host`·`worktree`·`session list`·`show`, `terminal list` | 모든 기기 | 모든 기기 |
-| `ticket` 전부 | 된다 | 된다 |
-| `session send`·`wait`·`read` | 모든 기기 | 모든 기기 |
-| `session start` | 자기 기기 | 모든 기기 |
-| `terminal create`·`read`·`send`·`close` | 자기 기기 | 모든 기기 |
-| `browser` | 안 된다 | 안 된다 |
+| `host`, `worktree`, `session list`, `show`, `terminal list` | Every device | Every device |
+| All of `ticket` | Works | Works |
+| `session send`, `wait`, `read` | Every device | Every device |
+| `session start` | Own device | Every device |
+| `terminal create`, `read`, `send`, `close` | Own device | Every device |
+| `browser` | Does not work | Does not work |
 
-- `terminal read`를 막는 이유는 다른 기기 터미널에 비밀이 보일 수 있어서다(내 판단).
-- `session read`는 물어본 일의 답을 읽는 데 필요해 모든 기기에 허용한다. 그래서 다른 기기의 대화 내용을 볼 수 있다.
-- 메시지를 받은 맥북의 에이전트가 부탁대로 명령을 실행할 수는 있다. 글머리에는 지금처럼 보낸 기기와 세션을 적어, 사용자가 쓴 글로 보이지 않게 한다.
-- 3단계의 제한(사용자 터미널과 에이전트 터미널에는 입력하지 않음)은 푼 기기에도 그대로 적용한다.
-- 거부할 때는 이유와 "krill 설정에서 풀 수 있다"를 알린다. 스킬은 에이전트가 우회하지 말고 사용자에게 알리게 한다.
+- `terminal read` is limited because terminals on other devices may show secrets (my call).
+- `session read` is allowed for every device because it is needed to read the answer to what was asked. So conversation content on other devices can be seen.
+- An agent on the local Mac that receives a message may run commands as asked. The heading states the sending device and session, as now, so that the text does not look like it was written by the user.
+- The stage 3 limits (no typing into the user's terminals or agents' terminals) apply on released devices as well.
+- A refusal gives the reason and says "this can be released in krill settings". The skill has the agent tell the user instead of working around it.
 
-## 연결
+## Connection
 
-- 로컬 47803 포트를 새로 열고 `tailscale serve`가 `https://<맥북>:47844`로 테일넷에만 내보낸다. 폰 접속(47843)과 따로 켜고 끈다. 이 포트에는 명령 경로와 설치 파일만 있고, 화면과 화면 API는 없다.
-- 등록한 기기나 살아 있는 설치 코드가 있을 때만 연다. 둘 다 없으면 닫고 자기 `serve` 항목만 지운다.
-- 폰 토큰, 로컬 명령 토큰, 다른 기기의 토큰은 서로 통하지 않는다. 토큰은 기기마다 다르고 SHA-256만 저장한다.
-- 기기 하나에 등록 하나다. 다시 설치하면 이전 토큰은 끊긴다. krill에서 기기를 지우면 그 등록도 지운다.
-- 해제하면 다음 요청부터 거부한다. 이미 기다리던 `session wait`도 거기서 끝난다.
-- Cloudflare 주소로는 열지 않는다.
+- A new local port, 47803, is opened, and `tailscale serve` exposes it only to the tailnet as `https://<local Mac>:47844`. It is turned on and off separately from phone access (47843). This port has only command paths and install files, with no screens or screen API.
+- It is open only when there is a registered device or a live install code. Without either, it closes and removes only its own `serve` entry.
+- Phone tokens, the local command token and other devices' tokens do not work in place of each other. Tokens differ per device, and only their SHA-256 is stored.
+- One device has one registration. Reinstalling cuts off the previous token. Deleting a device in krill also deletes its registration.
+- After removal, requests are refused from the next one on. A `session wait` already waiting ends there too.
+- It is not opened on the Cloudflare address.
 
-## 설치
+## Install
 
-설정 → 데몬 · 원격의 기기 줄에 **명령 설치**를 둔다. 누르면 그 기기에서 실행할 한 줄이 macOS용과 Windows용으로 나온다. krill에서 그 기기의 터미널을 열어 붙여 넣으면 된다. 코드는 5분 동안 한 번만 쓸 수 있고, 다섯 번 틀리면 버린다. 이 컴퓨터에는 이 버튼이 없다.
+The device row in Settings → Daemon · Remote has **Install command**. Pressing it shows a one-line command for macOS and one for Windows to run on that device. Open a terminal on that device in krill and paste it. The code works once within 5 minutes and is discarded after five wrong attempts. This computer has no such button.
 
 ```text
 # macOS
-curl -fsS https://<맥북>:47844/install.sh | sh -s -- <코드>
+curl -fsS https://<local-mac>:47844/install.sh | sh -s -- <code>
 # Windows PowerShell
-& ([scriptblock]::Create((irm https://<맥북>:47844/install.ps1))) <코드>
+& ([scriptblock]::Create((irm https://<local-mac>:47844/install.ps1))) <code>
 ```
 
-- 스크립트는 Orca 앱을 찾아 명령 묶음을 받고 `krill install`을 부른다. 나머지(등록, 파일 쓰기)는 TypeScript가 한다.
-- 묶음은 `~/Library/Application Support/krill-cli`(macOS)나 `%LOCALAPPDATA%\krill\cli`(Windows)에 둔다. 접속 정보는 그 옆 `connection.json`(macOS는 0600)에 둔다.
-- 실행 파일은 `~/.local/bin`에 둔다. Windows에는 PowerShell, cmd, Git Bash용 셋을 둔다.
-- 스킬 안내문은 `~/.agents/skills`에 두고 `~/.claude/skills`에 링크한다. Windows에는 링크 대신 복사한다.
-- 같은 이름의 파일이 있는데 krill이 만든 것이 아니면 아무것도 바꾸지 않고 멈춘다. 등록은 이 확인이 끝난 뒤에 한다.
-- 맥북의 앱이 바뀌면 명령이 표준 오류에 `krill update`를 실행하라고 알린다. 명령이 스스로 바꾸지는 않는다(내 판단).
+- The script finds the Orca app, downloads the command bundle and calls `krill install`. TypeScript does the rest (registration, writing files).
+- The bundle goes in `~/Library/Application Support/krill-cli` (macOS) or `%LOCALAPPDATA%\krill\cli` (Windows). The connection details go next to it in `connection.json` (0600 on macOS).
+- The launcher goes in `~/.local/bin`. On Windows there are three, for PowerShell, cmd and Git Bash.
+- The skill notices go in `~/.agents/skills` and are linked into `~/.claude/skills`. On Windows they are copied instead of linked.
+- If a file with the same name exists and krill did not make it, nothing is changed and it stops. Registration happens after this check.
+- When the app on the local Mac changes, the command says on standard error to run `krill update`. The command does not update itself (my call).
 
-설정에는 등록한 날, 마지막으로 쓴 때, **모든 기기에서 실행 허용** 스위치(기본 꺼짐), **해제**를 보인다. 이 설정은 맥북 창에서만 바꾼다.
+Settings shows the registration date, the last use, the **Allow running on every device** switch (off by default) and **Remove**. This can be changed only in the window on the local Mac.
 
-## 부른 기기 기준으로 바뀌는 것
+## What changes to be relative to the calling device
 
-- `worktree current`와 메시지의 보낸 이는 부른 기기에서 찾는다.
-- `host list`의 `(이 컴퓨터)`와 세션 목록의 `(나)`도 부른 기기 기준이다.
-- 링크를 푼 경로와 "숨은 워크트리 안인가"는 파일을 볼 수 있는 명령 쪽에서 알아내 보낸다. 맥북의 서버는 다른 기기의 파일을 볼 수 없다.
-- Windows 경로는 대소문자와 `/`·`\`를 구분하지 않고 비교한다.
+- `worktree current` and the sender of a message are looked up on the calling device.
+- `(this computer)` in `host list` and `(me)` in the session list are also relative to the calling device.
+- The path with links resolved and "is it inside a hidden worktree" are found by the command, which can see the files, and sent along. The server on the local Mac cannot see files on other devices.
+- Windows paths are compared without regard to case or `/` versus `\`.
 
-## 오류
+## Errors
 
-| 상황 | 명령이 알리는 것 |
+| Situation | What the command says |
 | --- | --- |
-| 맥북이 잠들었거나 꺼짐, krill 앱이 꺼짐 | 맥북의 krill에 연결되지 않는다. 맥북이 깨어 있고 krill이 켜져 있는지, 등록이 해제되지 않았는지 확인한다(마지막 기기를 해제하면 문이 닫힌다) |
-| 등록 해제 | 이 기기의 등록이 해제됐다. krill 설정에서 다시 설치한다 |
-| 권한 없음 | 이 기기에서는 자기 기기에서만 할 수 있다. krill 설정에서 풀 수 있다 |
-| 브라우저 명령 | 브라우저는 맥북에서만 쓸 수 있다 |
-| 코드가 틀리거나 지남 | 새 코드를 받는다. 파일은 바꾸지 않는다 |
-| Orca 앱이 없음 | Orca 앱을 설치하고 다시 실행한다 |
+| The local Mac is asleep or off, or the krill app is off | Cannot connect to krill on the local Mac. Check that the local Mac is awake, krill is running and the registration was not removed (removing the last device closes the door) |
+| Registration removed | This device's registration was removed. Install again from krill settings |
+| No right | From this device, this works only on the device itself. It can be released in krill settings |
+| Browser command | The browser can be used only on the local Mac |
+| Wrong or expired code | Get a new code. No files are changed |
+| No Orca app | Install the Orca app and run it again |
 
-보낸 뒤 연결이 끊기면 3단계처럼 처리됐는지 모른다고 알리고 `--retry`를 안내한다.
+If the connection drops after sending, it says, as in stage 3, that it is not known whether the request was handled, and points to `--retry`.
 
-## 알고 시작하는 한계
+## Known limits at the start
 
-- 명령과 스킬은 맥북의 krill이 준 코드를 실행한다. 맥북이 뚫리면 등록한 기기에도 영향이 간다. 지금도 맥북은 orca 페어링으로 그 기기들을 조작할 수 있으므로 새로 생기는 위험은 작다.
-- 토큰이 새면 등록을 해제할 때까지 위 표의 범위를 쓸 수 있다. 테일넷 안에서만 통한다.
-- Windows 데몬 터미널은 여전히 `terminal` 명령에 나오지 않는다.
+- The command and skills run code given by krill on the local Mac. If the local Mac is compromised, registered devices are affected too. The local Mac can already control those devices through orca pairing, so the added risk is small.
+- If a token leaks, the scope in the table above can be used until the registration is removed. It works only inside the tailnet.
+- Windows daemon terminals still do not appear in the `terminal` command.
 
-## 이번에 하지 않는 것
+## Not in this round
 
-브라우저 명령, Linux, 자동 업데이트, 제거 명령, WSL 안의 에이전트, 맥북이 잠든 동안의 대기열, 작업 배정(5단계).
+Browser commands, Linux, automatic updates, an uninstall command, agents inside WSL, a queue while the local Mac sleeps, assigning work (stage 5).
 
-## 확인
+## Checks
 
-- 자동 시험: 권한 표의 모든 줄, 다른 토큰 거부, 해제, 코드, 경로 비교, 설치와 업데이트.
-- 실제 확인: 맥미니와 파일서버에 설치하고 시험용 워크트리에서 조회, 메시지, 터미널, 거부를 확인한다. 맥미니에서는 새 Claude 세션이 스킬을 고르는지도 본다. 파일서버에서는 셸이 `claude`와 `codex`를 찾지 못했으므로 명령만 확인할 수 있다.
+- Automated tests: every row of the rights table, refusing other tokens, removal, codes, path comparison, install and update.
+- Real checks: install on the remote Mac and the Windows host, and check lookup, messages, terminals and refusals in a test worktree. On the remote Mac, also see whether a new Claude session picks the skill. On the Windows host the shell did not find `claude` and `codex`, so only the command can be checked.

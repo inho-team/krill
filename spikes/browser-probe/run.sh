@@ -1,6 +1,6 @@
 #!/bin/sh
-# 자동 시험을 나눠 동시에 돌린다. 메모리는 다른 시험에 흔들리지 않게 마지막에 따로 잰다.
-# 사용: ELECTRON=<Electron 실행 파일> sh run.sh [q1|q2]
+# Splits the automatic tests and runs them at the same time. Memory is measured separately at the end so other tests do not disturb it.
+# Usage: ELECTRON=<Electron executable> sh run.sh [q1|q2]
 cd "$(dirname "$0")" || exit 1
 out=$(mktemp -d)
 status=0

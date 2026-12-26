@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- 버리는 시험 C1: 캔들 N개, 지표 창 둘, 직접 만든 추세선. 측정 값은 window.probe에 담는다. -->
+<!-- Throwaway test C1: N candles, two indicator panes, a trend line made ourselves. Measured values are kept in window.probe. -->
 <html lang="ko">
   <head>
     <meta charset="utf-8" />
@@ -17,7 +17,7 @@
       const N = Number(new URLSearchParams(location.search).get('n') ?? 50000)
       const probe = (window.probe = { n: N, version: L.version() })
 
-      // 번호로 정해지는 가짜 1분 캔들(다시 돌려도 같다)
+      // Fake 1-minute candles determined by number (the same when run again)
       let seed = 42
       const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32)
       const candles = []
@@ -34,7 +34,7 @@
         volumes.push({ time, value: 10 + rnd() * 90, color: close >= open ? '#26a69a88' : '#ef535088' })
         price = close
       }
-      // 지표는 엔진이 계산해 넘기는 자리다. 여기서는 화면 쪽에서 흉내만 낸다.
+      // This is where the engine would calculate and pass indicators. Here the screen side only imitates it.
       const sma = []
       let sum = 0
       for (let i = 0; i < N; i++) {
@@ -70,12 +70,12 @@
       probe.setDataMs = +(performance.now() - t).toFixed(1)
       probe.panes = chart.panes().length
 
-      // 실시간 캔들 한 개 고치기(update)의 비용
+      // Cost of changing one live candle (update)
       t = performance.now()
       for (let i = 0; i < 1000; i++) candle.update({ ...candles[N - 1], close: candles[N - 1].close + (i % 7) })
       probe.update1000Ms = +(performance.now() - t).toFixed(1)
 
-      // 직접 만든 추세선. 두 점을 (시간, 가격)으로 쥐고, 그릴 때마다 화면 좌표로 바꾼다.
+      // Trend line made ourselves. Holds two points as (time, price) and converts them to screen coordinates on every draw.
       class TrendLine {
         constructor(p1, p2) { this.p1 = p1; this.p2 = p2 }
         attached(a) { this.a = a }
@@ -104,7 +104,7 @@
           }]
         }
       }
-      // 두 번 눌러 선 하나를 긋는다.
+      // Press twice to draw one line.
       const lines = (window.lines = [])
       let first = null
       chart.subscribeClick((p) => {
@@ -117,7 +117,7 @@
         first = null
       })
 
-      // 화면을 프레임마다 조금씩 옮기며 프레임 간격을 잰다.
+      // Moves the screen a little every frame and measures the frame interval.
       window.scrollProbe = (frames = 240) =>
         new Promise((res) => {
           const ts = chart.timeScale()
@@ -137,7 +137,7 @@
           }
           requestAnimationFrame(step)
         })
-      // 사람이 끄는 동안의 프레임 간격을 잰다(밖에서 마우스나 터치를 움직인다).
+      // Measures the frame interval while a person drags (the mouse or touch is moved from outside).
       window.frameWatch = () => {
         const gaps = []
         let last = performance.now()

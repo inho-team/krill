@@ -1,6 +1,6 @@
 <!doctype html>
-<!-- 버리는 시험 C4(T1 작업 1): 화면에서 계산하지 않고 밖에서 받은 값을 KLineChart의 등록 지표로 그린다.
-     "엔진"은 캔들보다 늦게 값을 주는 가짜다. 확인 값은 window.probe와 window.state()에 담는다. -->
+<!-- Throwaway test C4 (T1 task 1): draws values received from outside with KLineChart's registered indicators, without calculating on screen.
+     The "engine" is a fake that gives values later than candles. Values to check are kept in window.probe and window.state(). -->
 <html lang="ko">
   <head>
     <meta charset="utf-8" />
@@ -29,7 +29,7 @@
         price = close
       }
 
-      // 가짜 엔진: 전체 캔들로 지표를 계산해 두고, 구간을 물으면 늦게 돌려준다. 화면은 계산하지 않는다.
+      // Fake engine: calculates the indicators from all candles in advance and returns a range late when asked. The screen does not calculate.
       const engine = (() => {
         const sma = new Map()
         const rsi = new Map()
@@ -57,7 +57,7 @@
         }
       })()
 
-      // 화면이 쥐는 것: 엔진에서 받은 값. 지표의 calc는 이 표에서 시각으로 찾아 넣기만 한다.
+      // What the screen holds: values received from the engine. The indicator's calc only looks them up in this table by time.
       const received = new Map()
       let rev = 0
       const lookup = (key) => (dataList) => {
@@ -67,15 +67,15 @@
           return v === undefined ? {} : { v }
         })
       }
-      klinecharts.registerIndicator({ name: 'ENGINE_SMA', shortName: 'SMA(엔진)', series: 'price', figures: [{ key: 'v', title: 'SMA20: ', type: 'line' }], calc: lookup('sma') })
-      klinecharts.registerIndicator({ name: 'ENGINE_RSI', shortName: 'RSI(엔진)', figures: [{ key: 'v', title: 'RSI14: ', type: 'line' }], minValue: 0, maxValue: 100, calc: lookup('rsi') })
+      klinecharts.registerIndicator({ name: 'ENGINE_SMA', shortName: 'SMA(engine)', series: 'price', figures: [{ key: 'v', title: 'SMA20: ', type: 'line' }], calc: lookup('sma') })
+      klinecharts.registerIndicator({ name: 'ENGINE_RSI', shortName: 'RSI(engine)', figures: [{ key: 'v', title: 'RSI14: ', type: 'line' }], minValue: 0, maxValue: 100, calc: lookup('rsi') })
 
       const chart = (window.chart = klinecharts.init('chart', { styles: 'dark' }))
-      // 엔진 값이 도착하면 표에 넣고 지표를 다시 계산하게 한다.
+      // When engine values arrive, put them in the table and have the indicator calculated again.
       const absorb = (rows) => {
         for (const r of rows) received.set(r.ts, r)
         rev++
-        // extendData만 바꾸면 다시 계산하지 않는다. 라이브러리는 calcParams, figures, calc가 바뀔 때만 다시 계산한다.
+        // Changing only extendData does not recalculate. The library recalculates only when calcParams, figures or calc changes.
         probe.overrideSma = chart.overrideIndicator({ name: 'ENGINE_SMA', calcParams: [rev] })
         probe.overrideRsi = chart.overrideIndicator({ name: 'ENGINE_RSI', calcParams: [rev] })
       }
@@ -88,9 +88,9 @@
         getBars: ({ type, timestamp, callback }) => {
           if (type === 'init') {
             const page = all.slice(oldest).map((k) => ({ ...k }))
-            // 10판에서 forward는 더 오래된 쪽(앞에 붙는다), backward는 더 새로운 쪽(뒤에 붙는다)이다.
+            // In version 10, forward is the older side (added at the front) and backward the newer side (added at the back).
             callback(page, { backward: false, forward: true })
-            // 지표 값은 캔들보다 300ms 늦게 온다.
+            // Indicator values come 300ms later than candles.
             engine.values(page[0].timestamp, page.at(-1).timestamp, 300).then(absorb)
           } else if (type === 'forward') {
             probe.backwardLoads++
@@ -106,7 +106,7 @@
       probe.smaPane = chart.createIndicator({ name: 'ENGINE_SMA', paneId: 'candle_pane' }, true)
       probe.rsiPane = chart.createIndicator('ENGINE_RSI')
 
-      // 실시간: 마지막 캔들의 종가가 바뀌고, 엔진이 그 캔들의 지표 값을 조금 뒤에 다시 준다.
+      // Live: the last candle's close changes, and the engine gives that candle's indicator values again a little later.
       window.tick = (close, sma, rsi) => {
         const last = { ...all[N - 1], close }
         push(last)

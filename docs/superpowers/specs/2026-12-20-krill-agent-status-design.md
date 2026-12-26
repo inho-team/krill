@@ -1,85 +1,85 @@
-# krill 데몬 터미널의 에이전트 상태 표시 설계
+# Agent status in krill daemon terminals: design
 
-- 날짜: 2026-12-20
-- 상태: 방식과 화면 모습은 사용자 승인(2026-12-20). "빌더 판단"이라고 적은 것은 이 문서에서 정했다
-- 근거: orca `2bff2a6`의 `src/shared/program-status/`와 `src/main/agent-hooks/README.md`, [데몬 설계](2026-12-19-krill-daemon-design.md)
+- Date: 2026-12-20
+- Status: the method and the look were approved by the user (2026-12-20). Items marked "builder's call" were decided in this document
+- Sources: `src/shared/program-status/` and `src/main/agent-hooks/README.md` in orca `2bff2a6`, [daemon design](2026-12-19-krill-daemon-design.md)
 
-## 1. 의도
+## 1. Intent
 
-지금은 orca의 에이전트 채팅만 상태가 보인다. krill 데몬 터미널에서 돌리는 Claude Code와 Codex도 작업 중인지, 확인이 필요한지, 끝났는지 맥북과 폰에서 바로 알 수 있게 한다.
+Today only orca's agent chats show a status. Make it possible to see right away, on the local Mac and the phone, whether Claude Code and Codex running in krill daemon terminals are working, need attention or have finished.
 
-## 2. 목표, 비목표, 반목표
+## 2. Goals, non-goals, anti-goals
 
-**목표**
-- 터미널 탭에 채팅 탭과 같은 색 점을 보인다.
-- 왼쪽 Agents 패널과 폰 목록에 에이전트와 지금 하는 일이 보이고, 누르면 그 터미널이 열린다.
-- 확인이 필요하거나 작업이 끝나면 지금의 알림 설정대로 알린다.
-- 에이전트가 끝나면 표시가 사라진다. 데몬을 업데이트해도 상태가 이어진다.
+**Goals**
+- Terminal tabs show the same colored dot as chat tabs.
+- The Agents panel on the left and the phone list show the agent and what it is doing now, and pressing it opens that terminal.
+- When it needs attention or finishes, krill notifies according to the current notification settings.
+- When the agent ends, the mark disappears. The status continues across a daemon update.
 
-**비목표**
-- 채팅 화면으로 보기, 하위 에이전트 목록, 진행률
-- orca 터미널의 상태, `krill` 명령의 에이전트 목록
-- 신호를 보내지 않는 에이전트의 상태 추측(`agy`는 지원 여부를 확인하지 못했다)
-- 한 번 실행하고 바로 끝나는 명령(`codex exec` 등)의 완료 알림
+**Non-goals**
+- A chat view, a list of subagents, progress percentages
+- Status of orca terminals, the agent list of the `krill` command
+- Guessing the status of agents that send no signal (whether `agy` supports it was not confirmed)
+- Completion notifications for commands that run once and end right away (`codex exec` and so on)
 
-**반목표**
-- 사용자의 에이전트 설정이나 orca hook을 바꾼다.
-- 끝난 에이전트가 "진행 중"으로 남는다.
-- 터미널에 뜻 모를 글자가 입력되거나 보인다.
+**Anti-goals**
+- Changing the user's agent settings or orca hooks.
+- An ended agent stays "Running".
+- Meaningless characters are typed or shown in the terminal.
 
-## 3. 검토한 방식
+## 3. Options considered
 
-| 안 | 장점 | 단점 |
+| Option | Pros | Cons |
 | --- | --- | --- |
-| **A. 터미널 신호(OSC 7501) 읽기(선택)** | 에이전트 설정을 건드리지 않는다 | 신호를 보내는 에이전트만 된다 |
-| B. 에이전트 설정에 hook 설치 | 입력한 요청과 세션 id까지 안다 | 사용자 설정을 고치고 orca hook과 함께 관리해야 한다 |
-| C. 화면 글자로 추측 | 신호가 없는 에이전트도 된다 | 에이전트 화면이 바뀔 때마다 깨진다 |
+| **A. Read the terminal signal (OSC 7501) (chosen)** | Does not touch agent settings | Works only for agents that send the signal |
+| B. Install hooks in the agent settings | Also knows the typed request and session id | Has to edit user settings and be managed alongside orca hooks |
+| C. Guess from the text on screen | Works for agents without a signal | Breaks every time an agent's screen changes |
 
-사용자가 A를 골랐다. 신호나 답이 Windows ConPTY를 지나지 못하면 멈추고 B로 바꿀지 사용자에게 묻는다.
+The user chose A. If the signal or the answer cannot get through Windows ConPTY, stop and ask the user whether to switch to B.
 
-## 4. 흐름
+## 4. Flow
 
 ```
-Claude Code ──OSC 7501──► ConPTY ► 호스트 ► 데몬 화면(해석·저장)
-     ◄──────지원한다는 답──────────────────────┘ │ 세션 목록의 agent
+Claude Code ──OSC 7501──► ConPTY ► host ► daemon screen (parse, store)
+     ◄──────answer: supported──────────────────────┘ │ agent in the session list
                                                  ▼
-                           krill 서버(에이전트 목록·알림) ► 맥북·폰 화면
+                           krill server (agent list, notifications) ► screens on the local Mac and phone
 ```
 
-- **질의와 답:** Claude Code는 단말이 지원한다고 답해야 신호를 보낸다. 데몬 화면이 커서 질의와 같은 길로 답한다. 이 답은 뒤따르는 단말 종류(DA1) 질의의 답보다 먼저 가야 한다. 되살린 옛 출력의 질의에는 답하지 않는다. Codex는 묻지 않고 보낸다.
-- **해석:** 시퀀스 하나는 4,096바이트까지다. 글은 base64이고 제어 문자가 있으면 보고 전체를 버린다. `id`가 있는 보고는 `blocked`만 쓴다. Codex가 시작할 때 띄우는 업데이트·폴더 신뢰 창은 `id=startup/update`처럼 `id`를 붙여 보내기 때문이다(파일서버에서 확인). 이런 요청이 하나라도 남아 있으면 확인 필요로 보고, 그 `id`의 `clear`나 다른 상태가 오면 푼다. 하위 에이전트의 진행 상태는 무시한다.
-- **화면 쪽 변화:** 웹 UI는 이 신호의 형식을 모른다. 서버가 기존 에이전트 요약으로 바꿔 준다.
+- **Query and answer:** Claude Code sends the signal only after the terminal answers that it supports it. The daemon screen answers through the same path as cursor queries. This answer must go out before the answer to the terminal type (DA1) query that follows. Queries in restored old output are not answered. Codex sends without asking.
+- **Parsing:** one sequence is at most 4,096 bytes. Text is base64, and if it contains control characters the whole report is discarded. For reports with an `id`, only `blocked` is used, because the update and folder trust windows Codex shows at startup are sent with an `id` such as `id=startup/update` (confirmed on the Windows host). If even one such request remains, the status is "needs attention", and it is released when a `clear` or another status for that `id` arrives. Progress of subagents is ignored.
+- **Changes on the screen side:** the web UI does not know the format of this signal. The server turns it into the existing agent summary.
 
-## 5. 동작 규칙
+## 5. Behavior rules
 
-| 에이전트가 보낸 상태 | 보이는 상태 | 알림 |
+| Status sent by the agent | Status shown | Notification |
 | --- | --- | --- |
-| `working` | 진행 중 | |
-| `blocked` | 확인 필요 | 확인 필요 |
-| `error` | 확인 필요 | 확인 필요 |
-| `done` | 대기 | 진행 중이었으면 작업 끝 |
-| `idle` | 대기 | 없음 |
-| `clear` | 표시 안 함 | 없음 |
+| `working` | Running | |
+| `blocked` | Needs you | Needs you |
+| `error` | Needs you | Needs you |
+| `done` | Idle | Finished, if it was running |
+| `idle` | Idle | None |
+| `clear` | Not shown | None |
 
-- `error`를 "확인 필요"로 보는 것은 빌더 판단이다. 작업이 멈춰 사용자가 봐야 하기 때문이다.
-- `idle`에는 완료 알림을 보내지 않는다(빌더 판단). Codex는 시작 준비를 마쳤을 때도 `idle`을 보내고, 사용자가 작업을 멈췄을 때도 쉬는 상태가 되기 때문이다.
-- **끝난 것을 아는 법:** 에이전트가 `clear`를 보내거나, 새 셸 프롬프트(OSC 133;A)나 전체 초기화(ESC c)가 오거나, 터미널이 끝나면 상태를 지운다.
-- **프롬프트 표시:** 지금 데몬의 셸은 OSC 133을 보내지 않는다. PowerShell을 시작할 때 사용자 프로필을 읽은 뒤, 새 명령을 받는 함수(`PSConsoleHostReadLine`)를 감싸 표시를 보낸다. `prompt` 함수는 감싸기만 해도 오류 색과 빈 프롬프트의 모양이 바뀌므로 건드리지 않는다. 프롬프트의 모양과 `$?`는 그대로다. PSReadLine이 없어 입력 함수가 없을 때만 `prompt`를 감싼다. PowerShell이 모두 안 될 때 쓰는 `cmd`에는 붙이지 않는다. `PROMPT` 환경 변수가 자식 프로그램에 전해져 다른 출력에 섞이기 때문이다. 업데이트 전에 연 터미널과 터미널 안에서 다시 연 셸(`pwsh`, `wsl`, `ssh`)에도 표시가 없다. 이런 곳에서 에이전트를 강제로 끄면 마지막 상태가 남는다(빌더 판단).
-- **이름과 글:** 제목은 에이전트가 준 제목, 없으면 터미널 제목이다. 둘째 줄은 에이전트가 준 글이다. `claude-code`는 `claude`로 바꾼다.
-- **데몬 재시작:** 마지막 상태(`id`가 있는 요청 포함)를 `session.json`에 저장하고, 그 뒤 기록과 끊긴 동안의 출력에 든 신호를 이어서 반영한다.
-- **연결 끊김:** 데몬과 끊기면 그 기기의 터미널 에이전트를 목록에서 뺀다. 다시 붙으면 돌아오고, 상태가 그대로면 다시 알리지 않는다.
-- **폭주:** 상태 변화는 0.1초에 한 번까지만 저장하고 알린다(빌더 판단).
+- Treating `error` as "Needs you" is the builder's call, because the work has stopped and the user has to look.
+- `idle` sends no completion notification (builder's call). Codex also sends `idle` when it has finished starting up, and it also becomes idle when the user stops the work.
+- **How to know it ended:** the status is cleared when the agent sends `clear`, a new shell prompt (OSC 133;A) or a full reset (ESC c) arrives, or the terminal ends.
+- **Prompt mark:** the daemon's shells do not send OSC 133 today. When PowerShell starts, after the user profile is loaded, the function that reads a new command (`PSConsoleHostReadLine`) is wrapped to send the mark. The `prompt` function is left alone, because merely wrapping it changes the error color and how an empty prompt looks. The look of the prompt and `$?` stay the same. `prompt` is wrapped only when there is no PSReadLine and so no input function. Nothing is added to `cmd`, used when no PowerShell works, because the `PROMPT` environment variable is passed to child programs and gets mixed into other output. Terminals opened before the update and shells reopened inside a terminal (`pwsh`, `wsl`, `ssh`) have no mark either. If an agent is force-killed there, the last status stays (builder's call).
+- **Name and text:** the title is the one the agent gave, or the terminal title if there is none. The second line is the text the agent gave. `claude-code` is changed to `claude`.
+- **Daemon restart:** the last status (including requests with an `id`) is saved in `session.json`, and signals in the later record and in output from the disconnected time are applied on top.
+- **Disconnect:** when the daemon disconnects, that device's terminal agents are removed from the list. They come back on reconnection, and if the status is unchanged there is no new notification.
+- **Floods:** status changes are saved and reported at most once every 0.1 seconds (builder's call).
 
-## 6. 호환
+## 6. Compatibility
 
-상태는 세션의 선택 필드 `agent`로 보낸다. 옛 krill은 이 필드를 무시하고, 옛 데몬은 보내지 않으므로 어느 쪽을 먼저 올려도 된다. `session.json`에는 다른 이름(`status`)으로 저장한다. 앞 버전 데몬으로 되돌아갔을 때 낡은 상태가 화면에 나가지 않게 하려는 것이다.
+The status is sent as the optional session field `agent`. An old krill ignores the field and an old daemon does not send it, so either side can be updated first. In `session.json` it is stored under another name (`status`), so that a stale status does not reach the screen after rolling back to an earlier daemon.
 
-## 7. 보안과 라이선스
+## 7. Security and licenses
 
-- 터미널 안의 어떤 프로그램이든 신호를 보낼 수 있다. 상태는 표시와 알림에만 쓰고 어떤 동작도 실행하지 않는다.
-- 상태의 제목과 글은 터미널 내용이므로 로그에 남기지 않는다.
-- orca 해석기(MIT)를 바탕으로 쓰고 `packages/daemon/NOTICE.md`에 출처를 적는다.
+- Any program in the terminal can send the signal. The status is used only for display and notifications and never triggers an action.
+- The title and text of a status are terminal content, so they are not logged.
+- It is based on orca's parser (MIT), with the source noted in `packages/daemon/NOTICE.md`.
 
-## 8. 끝나는 조건
+## 8. Done when
 
-파일서버의 실제 Claude Code와 Codex에서 맥북 화면에 진행 중, 확인 필요, 대기가 차례로 보인다. 확인 필요와 작업 끝 알림이 오고, 에이전트를 강제로 꺼도 표시가 사라지며, 작업 중에 데몬을 업데이트해도 상태가 이어진다.
+With real Claude Code and Codex on the Windows host, the screen on the local Mac shows Running, Needs you and Idle in turn. The needs-you and finished notifications arrive, the mark disappears even when the agent is force-killed, and the status continues when the daemon is updated during work.

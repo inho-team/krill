@@ -1,4 +1,4 @@
-# 버리는 시험 E1: 엔진을 따로 띄우고 Pitter 서버가 붙는 길을 본다. 의존성 없이 std만 쓴다.
+# Throwaway test E1: looks at a way to start the engine separately and have the Pitter server attach. Uses only std, without dependencies.
 [package]
 name = "trading-probe"
 version = "0.0.0"

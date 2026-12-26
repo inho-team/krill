@@ -1,4 +1,4 @@
-// 차: 지도의 도로망을 오른쪽 차로로 달리고, 앞차와 자전거 앞에서는 멈춘다.
+// Cars: drive the map's road network in the right lanes and stop behind cars ahead and for the bicycle.
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { merge, paint } from './props.js'
@@ -21,7 +21,7 @@ export class Network {
       if (!r.oneway) add(r.b, { r, pts: [...r.pts].reverse(), total, to: r.a, lanes, from: r.b })
     }
   }
-  // 가던 방향에 가까운 길을 고른다. 온 길로는 돌아가지 않는다.
+  // Pick a road close to the current direction. Do not go back the way it came.
   pick(e, random) {
     const [p, q] = [e.pts.at(-2), e.pts.at(-1)]
     const h = Math.atan2(q[1] - p[1], q[0] - p[0])
@@ -32,7 +32,7 @@ export class Network {
     if (!all.length) return null
     return (random() < 0.72 ? all[0] : all[Math.floor(random() * all.length)]).n
   }
-  // 차로 위의 위치와 방향. lane 0이 가운데 쪽이다.
+  // Position and direction on the lane. lane 0 is nearest the center.
   spot(e, at, lane, out) {
     let left = at
     let i = 1
@@ -133,7 +133,7 @@ export function makeTraffic(world, net, n) {
         const [rx, rz] = [q.x - c.x, q.z - c.z]
         const f = rx * c.dx + rz * c.dz
         if (f <= 0 || f > 40) continue
-        // 나란히 가거나 자전거일 때만 앞차로 본다. 교차하는 차는 먼 쪽이 양보한다.
+        // Treated as a car ahead only when moving alongside or when it is the bicycle. For crossing cars, the farther one yields.
         if (Math.abs(rx * c.dz - rz * c.dx) < 1.7 && (q === me || q.dx * c.dx + q.dz * c.dz > 0.3)) gap = Math.min(gap, f - (c.len + (q.len ?? 2)) / 2)
       }
       const want = Math.max(0, Math.min(c.max, (gap - 3) * 0.7))
@@ -142,7 +142,7 @@ export function makeTraffic(world, net, n) {
       while (c.at > c.e.total) {
         const e = net.pick(c.e, random)
         c.at -= c.e.total
-        // 지도 끝에 닿으면 멀리 떨어진 다른 길에서 다시 나온다.
+        // On reaching the edge of the map, reappear on another road far away.
         if (!e || Math.hypot(...e.pts[0]) > 760) {
           let t = 0
           do { c.e = roads[Math.floor(random() * roads.length)]; net.spot(c.e, 0, c.lane, s) } while (me && Math.hypot(s.x - me.x, s.z - me.z) < 260 && ++t < 30)
@@ -151,7 +151,7 @@ export function makeTraffic(world, net, n) {
         } else c.e = e
       }
       net.spot(c.e, c.at, c.lane, s)
-      // 길이 바뀔 때 차로 차이를 부드럽게 메운다.
+      // When the road changes, smoothly fill in the lane difference.
       const jump = Math.hypot(s.x - c.x, s.z - c.z) > 12
       const k = jump ? 1 : 1 - Math.exp(-dt * 6)
       c.x += (s.x - c.x) * k + (jump ? 0 : c.dx * c.v * dt * (1 - k))

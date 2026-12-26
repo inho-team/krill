@@ -1,9 +1,9 @@
-// 쿠키 암호화 시험의 앱 쪽. STEP=write면 저장하고 read면 읽는다. 시험 쿠키만 쓴다.
+// App side of the cookie encryption test. Stores with STEP=write and reads with read. Uses only test cookies.
 import { app, session } from 'electron'
 app.setName('krill-browser-probe')
 app.setPath('userData', process.env.DATA)
 app.setActivationPolicy?.('accessory')
-// 실제 키체인은 REAL_KEYCHAIN=1일 때만 쓴다(사용자 동의 필요).
+// The real keychain is used only with REAL_KEYCHAIN=1 (needs the user's consent).
 if (process.env.REAL_KEYCHAIN !== '1') app.commandLine.appendSwitch('use-mock-keychain')
 void app.whenReady().then(async () => {
   const { cookies } = session.fromPartition('persist:probe')
