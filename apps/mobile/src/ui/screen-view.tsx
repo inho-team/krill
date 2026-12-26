@@ -15,10 +15,10 @@ import {
   type ScreenView as View,
 } from '../state/screen'
 
-/** 라이브러리의 기본 타입 인자로는 어떤 속성도 줄 수 없다. */
+/** With the library's default type argument, no props can be given. */
 type Page = NativeWebView<object>
 
-/** React Native의 WebSocket은 셋째 인자로 요청 헤더를 받는다. 토큰을 주소에 넣지 않는다. */
+/** React Native's WebSocket takes request headers as its third argument. The token does not go in the address. */
 export const NativeSocket = WebSocket as unknown as new (
   url: string,
   protocols: string[],
@@ -31,7 +31,7 @@ const openSocket = (c: Credentials, hostId: string): ScreenSocket =>
   })
 
 const CHUNK = 0x8000
-/** 프레임 바이트를 페이지에 넘길 글로 바꾼다. */
+/** Turns frame bytes into text to pass to the page. */
 export function encode(b: ArrayBuffer): string {
   const bytes = new Uint8Array(b)
   let text = ''
@@ -40,10 +40,10 @@ export function encode(b: ArrayBuffer): string {
   return btoa(text)
 }
 
-/** 화면이 처음 그려지기 전의 빈 자리. 그 전에는 붙지 않는다. */
+/** The empty area before the screen is first drawn. Nothing attaches before that. */
 const IDLE: ScreenDeps = {
   socket: () => {
-    throw new Error('등록이 없다')
+    throw new Error('not registered')
   },
   toPage: () => undefined,
   encode: () => '',
@@ -54,13 +54,13 @@ export type ScreenControl = {
   view: View
   send(inputs: ScreenInput[]): void
   reopen(): void
-  /** 확대를 풀고 화면 전체를 보인다. */
+  /** Undoes the zoom and shows the whole screen. */
   fit(): void
-  /** WebView에 이을 것. */
+  /** What to connect to the WebView. */
   page: { ref: React.RefObject<Page | null>; receive(m: FromPage): void }
 }
 
-/** 컴퓨터 화면 하나를 붙이고 다루는 손잡이. 이 화면이 앞에 보일 때만 붙는다. */
+/** A handle for attaching and driving one computer screen. Attached only while this screen is in front. */
 export function useScreen(hostId: string): ScreenControl {
   const { session: paired, lists } = useConnection()
   const c = paired.kind === 'paired' ? paired.credentials : undefined
@@ -70,11 +70,11 @@ export function useScreen(hostId: string): ScreenControl {
   }, [])
   const [session] = useState(() => new ScreenSession(IDLE))
   const watch = canWatchScreen(lists.hosts?.find((h) => h.id === hostId))
-  // 붙기 전에 지금의 등록을 끼운다.
+  // Plug in the current registration before attaching.
   useLayoutEffect(() => {
     session.use({
       socket: () => {
-        if (!c) throw new Error('등록이 없다')
+        if (!c) throw new Error('not registered')
         return openSocket(c, hostId)
       },
       toPage,
@@ -83,7 +83,7 @@ export function useScreen(hostId: string): ScreenControl {
     })
   }, [session, c, hostId, toPage, watch])
   const paid = c !== undefined
-  // 다른 화면에 가려지거나 앱이 뒤로 가면 끊는다. 눌린 키가 그 컴퓨터에 남지 않게 한다.
+  // Disconnect when another screen covers it or the app goes to the background, so no pressed key is left on that computer.
   useFocusEffect(
     useCallback(() => {
       if (!paid) return
@@ -107,9 +107,9 @@ export function useScreen(hostId: string): ScreenControl {
 }
 
 /**
- * 앱에 든 페이지를 WebView에 넣을 값.
- * Android는 주소 없이 넣은 페이지를 안전하지 않은 출처로 보고 VideoDecoder를 주지 않는다. 그래서 어디로도 가지 않는
- * https 주소를 붙인다. 페이지의 CSP가 바깥 요청을 모두 막는다.
+ * The value for loading the bundled page into the WebView.
+ * Android treats a page loaded without an address as an insecure origin and does not provide VideoDecoder. So attach an https
+ * address that goes nowhere. The page's CSP blocks all outside requests.
  */
 export const pageSource = (html: string) =>
   Platform.OS === 'android' ? { html, baseUrl: 'https://pitter.invalid/' } : { html }

@@ -21,12 +21,12 @@ export type BrowserControl = {
   answer(id: string, value: PromptAnswer): void
   resize(width: number, height: number): void
   reopen(): void
-  /** 요소를 고르는 동안 누른 자리를 받는다. 늘 같은 함수다. */
+  /** Receives the pressed spot while picking an element. Always the same function. */
   pick(choose: ((at: Point) => void) | undefined): void
   page: DeviceControl['page']
 }
 
-/** 페이지 하나를 붙이고 다루는 손잡이. control이면 이 폰이 조작한다. 이 화면이 앞에 보일 때만 붙는다. */
+/** A handle for attaching and driving one page. With control, this phone is in control. Attached only while this screen is in front. */
 export function useBrowser(
   pageId: string,
   control: boolean,
@@ -91,7 +91,7 @@ export function useBrowser(
 }
 
 const NOTICE_MS = 4000
-/** 횟수가 늘면 잠깐 참이 된다. */
+/** Turns true briefly when the count goes up. */
 export function useBrief(count: number): boolean {
   const [past, setPast] = useState(count)
   useEffect(() => {
@@ -102,20 +102,20 @@ export function useBrief(count: number): boolean {
   return count > past
 }
 
-/** 페이지가 물은 경고 창, 목록, 날짜. 컴퓨터에 뜰 창을 폰에서 대신 묻는다. */
+/** An alert, list or date the page asked for. The phone asks in place of the window that would open on the computer. */
 export function PromptSheet({
   prompt,
   host,
   onAnswer,
 }: {
   prompt: Exclude<BrowserPrompt, { kind: 'file' }>
-  /** 물은 페이지. Pitter가 묻는 것으로 보이지 않게 함께 보인다. */
+  /** The page that asked. Shown along with it, so it does not look like Pitter is asking. */
   host: string
   onAnswer(value: PromptAnswer): void
 }) {
   const colors = useColors()
   const [value, setValue] = useState(prompt.kind === 'input' ? prompt.value : '')
-  // 값이 바뀔 때마다 웹뷰가 문서를 다시 읽지 않게 처음 것을 둔다.
+  // Keep the first value, so the web view does not reload the document on every change.
   const [picker] = useState(() => ({
     html:
       prompt.kind === 'input'
@@ -162,7 +162,7 @@ export function PromptSheet({
         </ScrollView>
       )}
       {prompt.kind === 'input' && (
-        // 날짜, 시각, 색 고르개는 웹뷰의 글 칸이 운영체제의 것을 띄운다.
+        // For date, time and color pickers, the web view's input brings up the operating system's own.
         <View style={{ height: 52 }}>
           <WebView<object>
             source={picker}

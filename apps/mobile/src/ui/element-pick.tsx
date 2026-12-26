@@ -27,7 +27,7 @@ import { SIZES } from './tokens'
 import { useKeyboardOpen } from './use-keyboard'
 import { useWork } from './use-work'
 
-/** 페이지에서 요소 하나를 골라 할 말과 함께 채팅에 보낸다. first: 먼저 고를 채팅(공간을 만든 세션). */
+/** Picks one element on the page and sends it to a chat with a message. first: the chat to choose first (the session that made the space). */
 export function useElementPick(pageId: string, web: BrowserControl, live: boolean, first?: SessionRef) {
   const { session } = useConnection()
   const c = session.kind === 'paired' ? session.credentials : undefined
@@ -59,11 +59,11 @@ export function useElementPick(pageId: string, web: BrowserControl, live: boolea
     setFound(undefined)
   }
   return {
-    /** 보낸 뒤 잠깐 알린다. */
+    /** A brief notice after sending. */
     sent: told ? t('pick.sent') : undefined,
     off: !live,
     start: () => setPicking(true),
-    /** 고르는 동안 단추 줄 대신 보인다. 줄을 더하면 페이지의 크기가 바뀌어 누른 자리가 어긋난다. */
+    /** Shown in place of the button row while picking. Adding a row would change the page size and shift the pressed spot. */
     bar: picking && (
       <PickBar
         problem={work.problem || (missed && !work.busy ? t('pick.missed') : '')}
@@ -106,7 +106,7 @@ function PickBar({ problem, busy, onStop }: { problem: string; busy: boolean; on
   )
 }
 
-/** 고른 요소를 보고, 바깥이나 안쪽으로 옮기고, 할 말을 적어 보낸다. */
+/** Shows the picked element, moves outward or inward, and takes a message to send. */
 function ElementSheet({
   pageId,
   element: at,
@@ -129,10 +129,10 @@ function ElementSheet({
   const [to, setTo] = useState<string>()
   const work = useWork((e) => pickProblem(t, e))
   const [choosing, setChoosing] = useState(false)
-  // 적거나 채팅을 고르는 동안에는 좁으므로 그 일에 필요한 것만 남긴다.
+  // While typing or choosing a chat, space is tight, so keep only what that needs.
   const typing = useKeyboardOpen()
   const small = typing || choosing
-  /** 그쪽으로 더 갈 요소가 없다. */
+  /** There is no element further in that direction. */
   const [end, setEnd] = useState<'parent' | 'child'>()
   const { element } = now
   const chats = chatChoices(lists, t('bots.assistant'), first)
@@ -219,7 +219,7 @@ function ElementSheet({
   )
 }
 
-/** 고른 요소의 그림과 이름, 바깥이나 안쪽으로 옮기는 단추. small이면 이름만 보인다. */
+/** The picked element's image and name, and buttons to move outward or inward. With small, only the name shows. */
 function ElementFace({
   element,
   small,
@@ -273,7 +273,7 @@ function ElementFace({
   )
 }
 
-/** 채팅에 보낼 글을 그대로 펼쳐 본다. */
+/** Expands the exact text that will be sent to the chat. */
 function Preview({ text }: { text: string }) {
   const [open, setOpen] = useState(false)
   return (
