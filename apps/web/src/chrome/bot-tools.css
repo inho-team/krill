@@ -1,7 +1,12 @@
-.bot-tools {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
+.bot-tools > b {
+  font-size: 15px;
+  font-weight: 700;
+}
+.bot-tools > b small {
+  margin-left: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
 }
 .bot-tools > small,
 .bot-tool-body small {
@@ -11,7 +16,7 @@
 }
 .bot-tool {
   border: 1px solid var(--line2);
-  border-radius: 8px;
+  border-radius: 10px;
   min-width: 0;
 }
 .kr .bot-tool-head {
@@ -19,9 +24,9 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 3px 8px;
   width: 100%;
-  padding: 10px;
+  padding: 10px 14px;
   text-align: left;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 .bot-tool-head:hover {
   background: var(--hover);
@@ -53,7 +58,7 @@
 .bot-tool-body {
   display: grid;
   gap: 8px;
-  padding: 0 10px 10px;
+  padding: 0 14px 14px;
   min-width: 0;
 }
 .bot-tool-versions,

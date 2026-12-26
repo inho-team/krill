@@ -6,9 +6,12 @@ import {
   type Ticket,
   type TicketStatus,
 } from '@pitter/protocol'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
+import { Avatar } from '../chrome/AgentsPanel.js'
 import { useI18n } from '../i18n/index.js'
-import { DialogFrame, fieldLabel, ghostBtn, input, primaryBtn } from '../team/DialogFrame.js'
+import { DialogFrame } from '../team/DialogFrame.js'
+import { TextArea, TextInput } from '../theme/field.js'
+import { Select, Suggest } from '../theme/pick.js'
 import { KNOWN_TAGS } from './tags.js'
 import { TicketSpaces } from './TicketSpaces.js'
 
@@ -87,30 +90,26 @@ export function TicketDialog({
     if (!next) return go()
     if (!busy && clean.title && !gone) run(() => onSave(next), go)
   }
-  const field = (label: string, el: ReactNode) => (
-    <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <span style={fieldLabel}>{label}</span>
-      {el}
-    </label>
-  )
   return (
     <DialogFrame
       title={ticket ? ticketKey(ticket) : gone ? t('ticket.goneTitle') : t('ticket.new')}
       maxWidth={560}
       zIndex={44}
       onClose={onClose}
+      {...(gone ? { alert: t('ticket.gone') } : {})}
       footer={
         <>
           {ticket &&
             (confirm ? (
               <button
+                className="ui-btn danger"
                 onClick={() => run(onDelete, onClose)}
-                style={{ ...ghostBtn, color: 'var(--redtext)', borderColor: 'var(--redtext)' }}
+                style={{ borderColor: 'var(--redtext)' }}
               >
                 {t('ticket.deleteConfirm', { key: ticketKey(ticket) })}
               </button>
             ) : (
-              <button onClick={() => setConfirm(true)} style={{ ...ghostBtn, color: 'var(--redtext)' }}>
+              <button className="ui-btn danger" onClick={() => setConfirm(true)}>
                 {t('ticket.delete')}
               </button>
             ))}
@@ -127,103 +126,74 @@ export function TicketDialog({
                   },
                 )
               }
-              style={ghostBtn}
+              className="ui-btn"
             >
               {t('ticket.startWith', { name: assignee.name })}
             </button>
           )}
-          <button onClick={onClose} style={ghostBtn}>
+          <button onClick={onClose} className="ui-btn">
             {t('member.cancel')}
           </button>
           <button
             disabled={busy || !clean.title || gone}
             onClick={() => run(() => onSave(clean), onClose)}
-            style={{ ...primaryBtn, opacity: busy || !clean.title || gone ? 0.5 : 1 }}
+            className="ui-btn primary"
           >
             {ticket || gone ? t('member.save') : t('ticket.create')}
           </button>
         </>
       }
     >
-      <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-        {gone && <p style={{ margin: 0, fontSize: 13, color: 'var(--redtext)' }}>{t('ticket.gone')}</p>}
-        {field(
-          t('ticket.title'),
-          <input
-            autoFocus
+      <div className="ui-form">
+        <TextInput
+          autoFocus
+          label={t('ticket.title')}
+          maxLength={200}
+          value={d.title}
+          onChange={(title) => setD({ ...d, title })}
+        />
+        <TextArea
+          label={t('ticket.body')}
+          maxLength={8000}
+          rows={6}
+          value={d.body}
+          onChange={(body) => setD({ ...d, body })}
+        />
+        <div className="ui-pair">
+          <Select<TicketStatus>
+            label={t('ticket.statusLabel')}
+            value={d.status}
+            onChange={(status) => setD({ ...d, status })}
+            options={TICKET_STATUSES.map((s) => ({ value: s, label: t(`ticket.status.${s}`) }))}
+          />
+          <Select
+            label={t('ticket.assignee')}
+            value={d.assigneeId ?? ''}
+            onChange={(id) => setD({ ...d, assigneeId: id || null })}
+            options={[
+              { value: '', label: t('ticket.unassigned') },
+              ...members.map((m) => ({
+                value: m.id,
+                label: m.name,
+                sub: m.role,
+                icon: <Avatar m={m} size={20} font={10} />,
+              })),
+            ]}
+          />
+          <Suggest
+            label={t('ticket.tag')}
+            maxLength={24}
+            value={d.tag}
+            options={KNOWN_TAGS}
+            onChange={(tag) => setD({ ...d, tag })}
+          />
+          <TextInput
+            label={t('ticket.link')}
             maxLength={200}
-            value={d.title}
-            onChange={(e) => setD({ ...d, title: e.target.value })}
-            style={input}
-          />,
-        )}
-        {field(
-          t('ticket.body'),
-          <textarea
-            maxLength={8000}
-            rows={6}
-            value={d.body}
-            onChange={(e) => setD({ ...d, body: e.target.value })}
-            style={{ ...input, height: 'auto', padding: '8px 12px', lineHeight: 1.5, resize: 'vertical' }}
-          />,
-        )}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          {field(
-            t('ticket.tag'),
-            <>
-              <input
-                list="krill-ticket-tags"
-                maxLength={24}
-                value={d.tag}
-                onChange={(e) => setD({ ...d, tag: e.target.value })}
-                style={input}
-              />
-              <datalist id="krill-ticket-tags">
-                {KNOWN_TAGS.map((x) => (
-                  <option key={x} value={x} />
-                ))}
-              </datalist>
-            </>,
-          )}
-          {field(
-            t('ticket.assignee'),
-            <select
-              value={d.assigneeId ?? ''}
-              onChange={(e) => setD({ ...d, assigneeId: e.target.value || null })}
-              style={input}
-            >
-              <option value="">{t('ticket.unassigned')}</option>
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>,
-          )}
-          {field(
-            t('ticket.statusLabel'),
-            <select
-              value={d.status}
-              onChange={(e) => setD({ ...d, status: e.target.value as TicketStatus })}
-              style={input}
-            >
-              {TICKET_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {t(`ticket.status.${s}`)}
-                </option>
-              ))}
-            </select>,
-          )}
-          {field(
-            t('ticket.link'),
-            <input
-              maxLength={200}
-              placeholder="PR #52"
-              value={d.link}
-              onChange={(e) => setD({ ...d, link: e.target.value })}
-              style={input}
-            />,
-          )}
+            placeholder="PR #52"
+            value={d.link}
+            onChange={(link) => setD({ ...d, link })}
+          />
         </div>
         {ticket && <TicketSpaces ticket={ticket} spaces={spaces ?? []} onOpen={openSpace} />}
       </div>

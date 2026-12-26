@@ -6,6 +6,7 @@ import { KanbanDialog } from '../src/ticket/KanbanDialog.js'
 import { TicketDialog } from '../src/ticket/TicketDialog.js'
 import { TicketsPanel } from '../src/ticket/TicketsPanel.js'
 import { summary } from './fake-client.js'
+import { pick } from './fields.js'
 
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 const member = (id: string, name: string, over: Partial<Member> = {}): Member => ({
@@ -105,8 +106,8 @@ test('new ticket dialog creates; Start saves then starts the assignee', async ()
   const create = screen.getByRole('button', { name: 'Create ticket' }) as HTMLButtonElement
   expect(create.disabled).toBe(true)
   fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Check Windows' } })
-  fireEvent.change(screen.getByLabelText('Tag'), { target: { value: 'Windows' } })
-  fireEvent.change(screen.getByLabelText('Assignee'), { target: { value: 'm5' } })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Tag' }), { target: { value: 'Windows' } })
+  pick('Assignee', /^도윤/)
   fireEvent.click(create)
   await flush()
   expect(onSave).toHaveBeenCalledWith({

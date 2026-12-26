@@ -1,3 +1,4 @@
+import { I18nProvider as FieldLocale } from 'react-aria-components/I18nProvider'
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import { en, type MessageKey } from './en.js'
 import { ko } from './ko.js'
@@ -20,7 +21,12 @@ const I18nContext = createContext<{ lang: Lang; t: Translate }>({ lang: 'en', t:
 
 export function I18nProvider({ lang, children }: { lang: Lang; children: ReactNode }) {
   const value = useMemo(() => ({ lang, t: translator(lang) }), [lang])
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>
+  return (
+    <I18nContext.Provider value={value}>
+      {/* Calendars and date fields use the same language. */}
+      <FieldLocale locale={lang === 'ko' ? 'ko-KR' : 'en-US'}>{children}</FieldLocale>
+    </I18nContext.Provider>
+  )
 }
 
 export const useI18n = () => useContext(I18nContext)

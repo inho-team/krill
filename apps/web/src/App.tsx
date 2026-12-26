@@ -600,7 +600,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   // 비서는 목록 맨 위에 따로 보인다. 고르는 곳에는 members를 그대로 쓴다.
   const bots = useMemo(() => exceptAssistant(members), [members])
   /** 팀원 설정 대화상자: 팀원 id, 새 팀원이면 'new'. */
-  const [editing, setEditing] = useState<string>()
+  const [bot, setBot] = useState<string>()
   /** 팀 대화상자: 'new' 또는 팀 id. */
   const [teamAt, setTeamAt] = useState<string>()
   const tickets = usePitter(store, (s) => s.tickets)
@@ -722,6 +722,12 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     setFilter('')
     closeDrawer()
   }
+  // Bot settings are the same dialog whether opened from the list or from a face in a channel.
+  const editing = bot ?? rooms.dialog?.person
+  const setEditing = (id: string | undefined) => {
+    setBot(id)
+    rooms.edit(undefined)
+  }
   const [editRequest, setEditRequest] = useState<{ id: string; text: string }>()
   const roomProps = {
     requestEdit: (id: string, text: string) => {
@@ -735,7 +741,6 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     editTeam: setTeamAt,
     skills: store.client.channels.skills,
     tools: store.client.botTools,
-    updateInstructions: (id: string, instructions: string) => store.patchMember(id, { instructions }),
     rooms,
     members,
     spaces,
@@ -1474,10 +1479,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         onRefresh={usage.refreshUsage}
         onDaemons={() => openSettings('daemons')}
       />
-      {rooms.dialog && <RoomDialog {...roomProps} />}
+      {rooms.dialog && !rooms.dialog.person && <RoomDialog {...roomProps} />}
       {editing === ASSISTANT_ID && (
         <AssistantDialog
           store={store}
+          profile={roomProps}
           onClose={() => setEditing(undefined)}
           onConnectEngine={() => {
             setEditing(undefined)
@@ -1487,9 +1493,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       )}
       {editing && editing !== ASSISTANT_ID && (
         <MemberDialog
+          key={editing}
           {...(editing !== 'new' && members.find((m) => m.id === editing)
             ? { member: members.find((m) => m.id === editing)! }
             : {})}
+          {...(editing === 'new' ? {} : { profile: roomProps })}
           teams={teams}
           memberTeams={editing === 'new' ? [] : teams.filter((x) => x.memberIds.includes(editing)).map((x) => x.id)}
           onSave={(d) =>

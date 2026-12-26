@@ -106,7 +106,7 @@ test('저장한 비밀번호는 보이지 않고, 적지 않고 저장하면 그
   const update = vi.spyOn(fake.client.connections, 'update')
   act(() => store.editConnection({ id: 'c-dev' }))
   const form = screen.getByRole('dialog', { name: '연결 고치기' })
-  const password = within(form).getByLabelText(/^비밀번호/)
+  const password = within(form).getByLabelText('비밀번호', { selector: 'input' })
   expect((password as HTMLInputElement).value).toBe('')
   expect(password.getAttribute('placeholder')).toBe('저장되어 있음')
   fireEvent.change(within(form).getByLabelText('이름'), { target: { value: '새 이름' } })

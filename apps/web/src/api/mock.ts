@@ -1776,7 +1776,14 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     },
     botTools: createMockBotTools(teams.members[0]?.id),
     channels: {
-      skills: async () => [{ name: 'video-qa', description: '영상 품질 검수' }],
+      skills: async () => [
+        { name: 'agent-browser', description: '웹 페이지를 열어 읽고, 양식을 채우고, 화면을 찍습니다.' },
+        { name: 'code-review', description: '변경한 코드에서 오류와 빠진 시험을 찾습니다.' },
+        { name: 'hangul', description: '화면 문구와 문서의 맞춤법, 띄어쓰기, 번역투를 고칩니다.' },
+        { name: 'release-notes', description: '커밋과 PR을 읽어 사용자가 읽을 릴리스 노트를 씁니다.' },
+        { name: 'video-pipeline', description: '영상 한 편을 기획부터 검수까지 만드는 순서를 안내합니다.' },
+        { name: 'video-qa', description: '영상 품질 검수' },
+      ],
       list: async (revision) => (revision === channels.revision ? null : structuredClone(channels)),
       act: async (action) => {
         const next = structuredClone(channels)

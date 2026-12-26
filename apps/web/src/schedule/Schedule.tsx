@@ -13,7 +13,10 @@ import { useEffect, useState, useRef } from 'react'
 import { usePitter, type PitterStore } from '../api/store.js'
 import { ApiFailure } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
-import { CloseIcon } from '../theme/icons.js'
+import { DialogFrame } from '../team/DialogFrame.js'
+import { TextArea, TextInput } from '../theme/field.js'
+import { Select, Suggest } from '../theme/pick.js'
+import { DateField, TimeInput } from '../theme/when.js'
 import './schedule.css'
 
 import { useGoogle, googleError } from './Google.js'
@@ -31,10 +34,28 @@ const blank = (date: string): ScheduleItem => ({
   ticketId: '',
   done: [],
 })
+/** Comma-separated tags. Keeps the raw text so commas and spaces survive while typing. */
+function Tags(p: { value: string[] | undefined; disabled: boolean; onChange(tags: string[]): void }) {
+  const { t } = useI18n()
+  const [text, setText] = useState(() => p.value?.join(', ') ?? '')
+  return (
+    <TextInput
+      label={t('cal.tags')}
+      placeholder={t('cal.tagHint')}
+      disabled={p.disabled}
+      value={text}
+      onChange={(v) => {
+        setText(v)
+        const names = v.split(',').map((x) => x.trim().replace(/^#/, ''))
+        p.onChange([...new Set(names.filter(Boolean))])
+      }}
+    />
+  )
+}
+
 type Props = { store: PitterStore; close(): void; openTicket(id: string): void }
 export function Schedule({ store, close, openTicket }: Props) {
   const { lang, t } = useI18n()
-  const dialog = useRef<HTMLDialogElement>(null)
   const tickets = usePitter(store, (s) => s.tickets)
   const teams = usePitter(store, (s) => s.teams)
   const members = usePitter(store, (s) => s.members)
@@ -57,12 +78,6 @@ export function Schedule({ store, close, openTicket }: Props) {
   const google = useGoogle(store.client.calendar, day.slice(0, 7), !!draft || busy)
   const existing = external && external !== 'new' ? external : undefined
   const allItems = [...(data?.items ?? []), ...google.items]
-  useEffect(() => {
-    const el = dialog.current!
-    if (el.showModal) el.showModal()
-    else el.open = true
-    return () => el.close?.()
-  }, [])
   useEffect(() => {
     let active = true
     api
@@ -202,6 +217,7 @@ export function Schedule({ store, close, openTicket }: Props) {
       setBusy(false)
     }
   }
+  const off = busy || !!existing?.locked
   const patch = (fields: Partial<ScheduleItem>) => setDraft((x) => x && { ...x, ...fields })
   const cancel = () => {
     if (!busy) {
@@ -331,28 +347,64 @@ export function Schedule({ store, close, openTicket }: Props) {
     )
   }
   return (
-    <dialog
-      ref={dialog}
-      className="sc"
-      aria-label={t('cal.title')}
-      onCancel={(e) => {
-        e.preventDefault()
-        cancel()
-      }}
-    >
-      <header>
-        <strong>{draft ? (draft.id ? t('cal.title') : t('cal.new')) : t('cal.title')}</strong>
-        {!draft && google.button}
-        <small>{data?.zone}</small>
-        <button aria-label={t('mobile.close')} onClick={cancel}>
-          <CloseIcon />
-        </button>
-      </header>
-      {error && (
-        <p role="alert">
-          {error}{' '}
-          {!data && (
+    <DialogFrame
+      title={draft && !draft.id ? t('cal.new') : t('cal.title')}
+      maxWidth={draft ? 560 : 880}
+      zIndex={60}
+      onClose={cancel}
+      alert={error}
+      {...(draft ? {} : { height: 640 })}
+      head={
+        draft ? undefined : (
+          <div className="sc-head">
+            <strong>{t('cal.title')}</strong>
+            {google.button}
+            <small>{data?.zone}</small>
+          </div>
+        )
+      }
+      footer={
+        draft ? (
+          <>
+            {draft.id && !existing?.locked && (
+              <button
+                type="button"
+                disabled={busy}
+                className="ui-btn danger"
+                style={{ marginRight: 'auto' }}
+                onClick={() => {
+                  if (existing) {
+                    if (window.confirm(t('cal.googleDelete'))) void saveGoogle(true)
+                    return
+                  }
+                  if (draft.id && window.confirm(t('cal.confirm')))
+                    void save({ revision: data!.revision, remove: draft.id })
+                }}
+              >
+                {t('cal.delete')}
+              </button>
+            )}
+            <button type="button" className="ui-btn" onClick={cancel}>
+              {t('add.cancel')}
+            </button>
+            {!existing?.locked && (
+              <button
+                form="sc-form"
+                className="ui-btn primary"
+                // Rejects both an empty date and one with a half-typed year (0202-12-26).
+                disabled={busy || !draft.title.trim() || draft.date < '1000'}
+              >
+                {external
+                  ? t('cal.googleSave')
+                  : t(draft.workflowId || draft.memberId ? 'cal.automationSave' : 'member.save')}
+              </button>
+            )}
+          </>
+        ) : (
+          error &&
+          !data && (
             <button
+              className="ui-btn"
               onClick={() => {
                 setError('')
                 setRetry((n) => n + 1)
@@ -360,12 +412,15 @@ export function Schedule({ store, close, openTicket }: Props) {
             >
               {t('cal.retry')}
             </button>
-          )}
-        </p>
-      )}
+          )
+        )
+      }
+    >
       {data &&
         (draft ? (
           <form
+            id="sc-form"
+            className="ui-form"
             onSubmit={(e) => {
               e.preventDefault()
               if (external) {
@@ -395,200 +450,128 @@ export function Schedule({ store, close, openTicket }: Props) {
             }}
           >
             {!draft.id && google.connected && (
-              <label>
-                {t('cal.destination')}
-                <select
-                  value={external ? 'google' : 'krill'}
-                  onChange={(e) => setExternal(e.target.value === 'google' ? 'new' : undefined)}
-                >
-                  <option value="krill">Pitter</option>
-                  <option value="google">{t('cal.primary')}</option>
-                </select>
-              </label>
+              <Select
+                label={t('cal.destination')}
+                value={external ? 'google' : 'krill'}
+                onChange={(v) => setExternal(v === 'google' ? 'new' : undefined)}
+                options={[
+                  { value: 'krill', label: 'Pitter' },
+                  { value: 'google', label: t('cal.primary') },
+                ]}
+              />
             )}
             {existing && <strong>{t('cal.primary')}</strong>}
-            {existing?.recurring && <small>{t('cal.googleInstance')}</small>}
+            {existing?.recurring && <p className="ui-hint">{t('cal.googleInstance')}</p>}
             {existing?.locked && (
-              <small>
+              <p className="ui-hint">
                 {t('cal.googleRead')} · {existing.date} – {existing.lastDate}
-              </small>
+              </p>
             )}
-            <fieldset disabled={busy || existing?.locked}>
-              <label>
-                {t('ticket.title')}
-                <input
-                  required
-                  autoFocus
-                  maxLength={200}
-                  value={draft.title}
-                  onChange={(e) => patch({ title: e.target.value })}
+            <TextInput
+              label={t('ticket.title')}
+              required
+              autoFocus
+              disabled={off}
+              maxLength={200}
+              value={draft.title}
+              onChange={(title) => patch({ title })}
+            />
+            <div className="ui-pair">
+              <DateField
+                label={t('cal.date')}
+                required
+                disabled={off}
+                value={draft.date}
+                onChange={(date) =>
+                  patch({ date, ...(draft.repeat === 'once' && draft.done.length ? { done: [date] } : {}) })
+                }
+              />
+              {!existing && (
+                <Select
+                  label={t('cal.repeat')}
+                  disabled={off}
+                  value={draft.repeat}
+                  onChange={(repeat) => patch({ repeat })}
+                  options={(['once', 'daily', 'weekly', 'monthly'] as const).map((r) => ({
+                    value: r,
+                    label: t(`cal.${r}`),
+                  }))}
                 />
-              </label>
-              <label>
-                {t('cal.date')}
-                <input
-                  required
-                  type="date"
-                  min="1000-01-01"
-                  max="9999-12-31"
-                  value={draft.date}
-                  onChange={(e) =>
-                    patch({
-                      date: e.target.value,
-                      ...(draft.repeat === 'once' && draft.done.length ? { done: [e.target.value] } : {}),
-                    })
-                  }
-                />
-              </label>
-              <div className="sc-times">
-                <label>
-                  {t('cal.start')}
-                  <input
-                    type="time"
-                    value={draft.time}
-                    onChange={(e) =>
-                      patch(e.target.value ? { time: e.target.value } : { time: '', end: '', alert: false })
-                    }
-                  />
-                </label>
-                <label>
-                  {t('cal.end')}
-                  <input
-                    disabled={!draft.time}
-                    type="time"
-                    value={draft.end}
-                    onChange={(e) => patch({ end: e.target.value })}
-                  />
-                </label>
-              </div>
-              {!external && (
-                <label>
+              )}
+            </div>
+            <div className="ui-pair">
+              <TimeInput
+                label={t('cal.start')}
+                disabled={off}
+                value={draft.time}
+                onChange={(time) => patch(time ? { time } : { time: '', end: '', alert: false })}
+              />
+              <TimeInput
+                label={t('cal.end')}
+                disabled={off || !draft.time}
+                after={draft.time}
+                value={draft.end}
+                onChange={(end) => patch({ end })}
+              />
+            </div>
+            {!external && (
+              <>
+                <label className="ui-check">
                   <input
                     type="checkbox"
-                    disabled={!draft.time}
+                    disabled={off || !draft.time}
                     checked={draft.alert}
                     onChange={(e) => patch({ alert: e.target.checked })}
-                  />{' '}
+                  />
                   {t('cal.alarm')}
                 </label>
-              )}
-              {!existing && (
-                <label>
-                  {t('cal.repeat')}
-                  <select
-                    value={draft.repeat}
-                    onChange={(e) => patch({ repeat: e.target.value as ScheduleItem['repeat'] })}
-                  >
-                    {(['once', 'daily', 'weekly', 'monthly'] as const).map((r) => (
-                      <option key={r} value={r}>
-                        {t(`cal.${r}`)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {!external && (
-                <>
-                  {draft.id && draft.repeat !== 'once' && <small>{t('cal.series')}</small>}
-                  <label>
-                    {t('cal.link')}
-                    <select value={draft.ticketId} onChange={(e) => patch({ ticketId: e.target.value })}>
-                      <option value="">{t('cal.personal')}</option>
-                      {draft.ticketId && !tickets.some((k) => k.id === draft.ticketId) && (
-                        <option value={draft.ticketId}>{t('cal.missing')}</option>
-                      )}
-                      {tickets.map((k) => (
-                        <option key={k.id} value={k.id}>
-                          {ticketKey(k)} · {k.title}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <Automation
-                    teams={teams}
-                    members={members}
-                    draft={draft}
-                    workflows={workflows}
-                    runs={runs}
-                    zone={data.zone}
-                    patch={patch}
+                {draft.id && draft.repeat !== 'once' && <p className="ui-hint">{t('cal.series')}</p>}
+                <Select
+                  label={t('cal.link')}
+                  disabled={off}
+                  value={draft.ticketId}
+                  onChange={(ticketId) => patch({ ticketId })}
+                  options={[
+                    { value: '', label: t('cal.personal') },
+                    ...(draft.ticketId && !tickets.some((k) => k.id === draft.ticketId)
+                      ? [{ value: draft.ticketId, label: t('cal.missing') }]
+                      : []),
+                    ...tickets.map((k) => ({ value: k.id, label: `${ticketKey(k)} · ${k.title}` })),
+                  ]}
+                />
+                <Automation
+                  teams={teams}
+                  members={members}
+                  draft={draft}
+                  workflows={workflows}
+                  runs={runs}
+                  zone={data.zone}
+                  disabled={off}
+                  patch={patch}
+                />
+                <div className="ui-pair">
+                  <Suggest
+                    label={t('cal.list')}
+                    disabled={off}
+                    maxLength={40}
+                    value={draft.list ?? ''}
+                    options={options.filter((x) => !x.startsWith('#'))}
+                    onChange={(list) => patch({ list })}
                   />
-                  <div className="sc-times">
-                    <label>
-                      {t('cal.list')}
-                      <input
-                        list="sc-lists"
-                        maxLength={40}
-                        value={draft.list ?? ''}
-                        onChange={(e) => patch({ list: e.target.value })}
-                      />
-                    </label>
-                    <datalist id="sc-lists">
-                      {options
-                        .filter((x) => !x.startsWith('#'))
-                        .map((x) => (
-                          <option key={x} value={x} />
-                        ))}
-                    </datalist>
-                    <label>
-                      {t('cal.tags')}
-                      <input
-                        defaultValue={draft.tags?.join(', ')}
-                        placeholder={t('cal.tagHint')}
-                        onChange={(e) =>
-                          patch({
-                            tags: [
-                              ...new Set(
-                                e.target.value
-                                  .split(',')
-                                  .map((v) => v.trim().replace(/^#/, ''))
-                                  .filter(Boolean),
-                              ),
-                            ],
-                          })
-                        }
-                      />
-                    </label>
-                  </div>
-                </>
-              )}
-              <label>
-                {t('cal.note')}
-                <textarea maxLength={4000} value={draft.note} onChange={(e) => patch({ note: e.target.value })} />
-              </label>
-            </fieldset>
-            <footer>
-              {draft.id && !existing?.locked && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="danger"
-                  onClick={() => {
-                    if (existing) {
-                      if (window.confirm(t('cal.googleDelete'))) void saveGoogle(true)
-                      return
-                    }
-                    if (draft.id && window.confirm(t('cal.confirm')))
-                      void save({ revision: data.revision, remove: draft.id })
-                  }}
-                >
-                  {t('cal.delete')}
-                </button>
-              )}
-              <button type="button" onClick={cancel}>
-                {t('add.cancel')}
-              </button>
-              {!existing?.locked && (
-                <button className="primary" disabled={busy || !draft.title.trim()}>
-                  {external
-                    ? t('cal.googleSave')
-                    : t(draft.workflowId || draft.memberId ? 'cal.automationSave' : 'member.save')}
-                </button>
-              )}
-            </footer>
+                  <Tags disabled={off} value={draft.tags} onChange={(tags) => patch({ tags })} />
+                </div>
+              </>
+            )}
+            <TextArea
+              label={t('cal.note')}
+              disabled={off}
+              maxLength={4000}
+              value={draft.note}
+              onChange={(note) => patch({ note })}
+            />
           </form>
         ) : (
-          <>
+          <div className="sc">
             {google.panel}
             <div className="sc-tools">
               <nav>
@@ -599,6 +582,7 @@ export function Schedule({ store, close, openTicket }: Props) {
                 ))}
               </nav>
               <input
+                className="ui-input"
                 aria-label={t('cal.quick')}
                 placeholder={t('cal.placeholder')}
                 value={quick}
@@ -608,7 +592,7 @@ export function Schedule({ store, close, openTicket }: Props) {
                   if (e.key === 'Enter' && !e.nativeEvent.isComposing && quick.trim()) preview()
                 }}
               />
-              <button disabled={!quick.trim()} className="primary" onClick={preview}>
+              <button disabled={!quick.trim()} className="ui-btn primary" onClick={preview}>
                 {t('cal.preview')}
               </button>
             </div>
@@ -634,17 +618,18 @@ export function Schedule({ store, close, openTicket }: Props) {
                 <div className="sc-times">
                   <input
                     type="search"
+                    className="ui-input"
                     aria-label={t('cal.search')}
                     placeholder={t('cal.search')}
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
-                  <select aria-label={t('cal.group')} value={group} onChange={(e) => setGroup(e.target.value)}>
-                    <option value="">{t('cal.group')}</option>
-                    {options.map((x) => (
-                      <option key={x}>{x}</option>
-                    ))}
-                  </select>
+                  <Select
+                    aria-label={t('cal.group')}
+                    value={group}
+                    onChange={setGroup}
+                    options={[{ value: '', label: t('cal.group') }, ...options.map((x) => ({ value: x, label: x }))]}
+                  />
                 </div>
                 {events.some((x) => !google.byId.has(x.id!) && x.repeat === 'once') && (
                   <small className="sc-hint">{t('cal.move')}</small>
@@ -654,7 +639,7 @@ export function Schedule({ store, close, openTicket }: Props) {
                 <nav>
                   <strong>{format(date, { month: 'short', day: 'numeric', weekday: 'short' })}</strong>
                   <button
-                    className="primary"
+                    className="ui-btn small primary"
                     aria-label={t('cal.new')}
                     onClick={() => {
                       setError('')
@@ -707,8 +692,8 @@ export function Schedule({ store, close, openTicket }: Props) {
                 )}
               </section>
             </div>
-          </>
+          </div>
         ))}
-    </dialog>
+    </DialogFrame>
   )
 }

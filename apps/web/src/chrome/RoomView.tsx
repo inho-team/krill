@@ -1,29 +1,23 @@
 import { Configure } from './ChannelSetup.js'
 import { useCommandPicker } from '../agent/CommandPicker.js'
-import { BotTools, type BotToolsClient } from './BotTools.js'
+import type { BotToolsClient } from './BotTools.js'
 import {
   callTargets,
   channelTeams,
-  channelAccess,
-  channelAccessModes,
   defaultRecipient,
-  isPending,
   mentions,
   type Member,
   type Workflow,
   type Team,
-  type ChannelAccess,
   type ChannelMessage,
   type ChannelRef,
-  type ChannelSession,
 } from '@pitter/protocol'
-import { useEffect, useState, useRef, useLayoutEffect, useMemo, type ReactNode } from 'react'
-import { DialogFrame } from '../team/DialogFrame.js'
+import { useState, useRef, useLayoutEffect, useMemo, type ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { Avatar } from './AgentsPanel.js'
 import { workspaceKey } from './panel-routing.js'
 import type { Rooms } from './rooms.js'
-import { ArrowUpIcon, BackIcon, GearIcon, PlusIcon, TerminalIcon } from '../theme/icons.js'
+import { ArrowUpIcon, BackIcon, GearIcon, TerminalIcon } from '../theme/icons.js'
 import './rooms.css'
 
 type Space = ChannelRef & { label: string }
@@ -36,7 +30,6 @@ type Props = {
   editTeam: (id: string) => void
   skills: () => Promise<{ name: string; description: string }[]>
   tools: BotToolsClient
-  updateInstructions: (id: string, instructions: string) => Promise<unknown>
   rooms: Rooms
   members: Member[]
   spaces: Space[]
@@ -567,178 +560,5 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
 
 export function RoomDialog(p: Props) {
   const d = p.rooms.dialog!
-  const member = p.members.find((m) => m.id === d.person)
-  if (member) return <Profile {...p} member={member} />
   return <Configure {...p} room={p.rooms.data.rooms.find((r) => r.id === d.room)} />
-}
-
-function Profile(p: Props & { member: Member }) {
-  const { rooms: r, member: m } = p
-  const { t } = useI18n()
-  const profile = r.data.profiles.find((x) => x.memberId === m.id)
-  const [instructions, setInstructions] = useState(m.instructions)
-  const [selected, setSelected] = useState(profile?.skills ?? [])
-  const [search, setSearch] = useState('')
-  const [catalog, setCatalog] = useState<Awaited<ReturnType<Props['skills']>>>([])
-  const [access, setAccess] = useState<ChannelAccess | undefined>(channelAccess(m.engine, profile?.access))
-  const [effort, setEffort] = useState(profile?.effort ?? '')
-  const [limit, setLimit] = useState(profile?.limit ?? 3)
-  const [error, setError] = useState('')
-  const skills = p.skills
-  useEffect(() => {
-    void skills().then(setCatalog, (e) => setError(errorText(e)))
-  }, [skills])
-  const close = () => r.edit(undefined)
-  const sessions = r.data.sessions.filter((s) => s.memberId === m.id)
-  const save = async () => {
-    try {
-      if (instructions !== m.instructions) await p.updateInstructions(m.id, instructions)
-      await r.act({ kind: 'profile', skills: selected, memberId: m.id, limit, effort, access })
-      close()
-    } catch (e) {
-      setError(errorText(e))
-    }
-  }
-  return (
-    <DialogFrame
-      title={m.name}
-      maxWidth={520}
-      zIndex={60}
-      onClose={close}
-      footer={
-        <button className="room-save" onClick={() => void save()}>
-          {t('room.save')}
-        </button>
-      }
-    >
-      <div className="room-form">
-        <div className="room-person">
-          <Avatar m={m} size={40} font={17} />
-          <b>
-            {m.role} · {m.engine} · {m.model || t('agent.modelDefault')}
-          </b>
-        </div>
-        <button
-          onClick={() => {
-            close()
-            p.editMember(m.id)
-          }}
-        >
-          {t('room.model')}
-        </button>
-        <label className="bot-text">
-          {t('room.instructions')}
-          <textarea rows={5} maxLength={8000} value={instructions} onChange={(e) => setInstructions(e.target.value)} />
-        </label>
-        <div className="bot-skills">
-          <b>
-            {t('room.skills')} · {selected.length} / 16
-          </b>
-          <div className="bot-assigned">
-            {selected.map((name) => (
-              <button key={name} onClick={() => setSelected(selected.filter((n) => n !== name))}>
-                {name} ×
-              </button>
-            ))}
-          </div>
-          <input
-            type="search"
-            placeholder={t('room.skillSearch')}
-            aria-label={t('room.skillSearch')}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <div className="bot-catalog">
-            {catalog
-              .filter((x) => (x.name + ' ' + x.description).toLowerCase().includes(search.trim().toLowerCase()))
-              .map((x) => (
-                <label key={x.name}>
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(x.name)}
-                    disabled={!selected.includes(x.name) && selected.length >= 16}
-                    onChange={(e) =>
-                      setSelected(e.target.checked ? [...selected, x.name] : selected.filter((n) => n !== x.name))
-                    }
-                  />
-                  <span>
-                    {x.name}
-                    <small>{x.description}</small>
-                  </span>
-                </label>
-              ))}
-          </div>
-        </div>
-        <BotTools memberId={m.id} client={p.tools} members={p.members} />
-        <label>
-          {t('agent.effort')}
-          <input
-            value={effort}
-            placeholder={t('room.default')}
-            maxLength={50}
-            onChange={(e) => setEffort(e.target.value)}
-          />
-        </label>
-        <label>
-          {t('agent.permissions')}
-          <select
-            value={access ?? ''}
-            onChange={(e) => setAccess((e.target.value || undefined) as ChannelAccess | undefined)}
-          >
-            <option value="">{t('room.default')}</option>
-            {channelAccessModes[m.engine].map((a) => (
-              <option key={a} value={a}>
-                {t(`perm.${a}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p>{access ? t(`perm.${access}.body`) : t('perm.defaultNote')}</p>
-        <label>
-          {t('room.limit')}
-          <input type="number" min={1} max={16} value={limit} onChange={(e) => setLimit(Number(e.target.value))} />
-        </label>
-        <button
-          onClick={() => {
-            close()
-            p.openRoom('dm:' + m.id)
-          }}
-        >
-          <PlusIcon size={14} />
-          {t('room.dm')}
-        </button>
-        <h3>
-          {t('room.sessions')} · {r.data.runs.filter((x) => x.memberId === m.id && isPending(x)).length}{' '}
-          {t('room.running')}
-        </h3>
-        {[...(m.session ? [m.session] : []), ...(m.works ?? [])].map((s) => (
-          <button
-            key={JSON.stringify([s.hostId, s.sessionId])}
-            onClick={() => {
-              close()
-              p.openSession(s)
-            }}
-          >
-            {t(s === m.session ? 'room.main' : 'room.work')} · {labelFor(p.spaces, s)}
-          </button>
-        ))}
-        {sessions
-          .slice()
-          .reverse()
-          .map((s: ChannelSession) => (
-            <button
-              key={s.sessionId}
-              onClick={() => {
-                close()
-                p.openSession(s)
-              }}
-            >
-              {r.data.rooms.find((x) => x.id === s.roomId)?.name ?? t('channel.dm')} · {labelFor(p.spaces, s)} ·{' '}
-              {r.data.messages.find((x) => x.id === s.threadId)?.text.slice(0, 48)}
-            </button>
-          ))}
-        {error && <div role="alert">{error}</div>}
-      </div>
-    </DialogFrame>
-  )
 }

@@ -102,7 +102,7 @@ export function useGoogle(api: CalendarClient, month: string, editing: boolean) 
     }
   }
   const button = status?.available && (
-    <button aria-expanded={open} onClick={() => setOpen(!open)} className="sc-google">
+    <button aria-expanded={open} onClick={() => setOpen(!open)} className="ui-btn small">
       <i className={status.connected ? 'google' : ''} />
       {t('cal.google')}
     </button>

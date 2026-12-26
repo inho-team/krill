@@ -24,7 +24,7 @@ type Draft = ReturnType<typeof useComposerDraft>
 type Pending = number | { start: number; end: number }
 
 // 브라우저가 실행 취소를 한 번에 처리하도록 바뀐 구간을 한 번에 교체한다.
-function replace(field: HTMLTextAreaElement, edit: MarkdownTextEdit, next: string) {
+export function insertEdit(field: HTMLTextAreaElement, edit: MarkdownTextEdit, next: string) {
   const doc = field.ownerDocument
   if (!doc.execCommand || doc.activeElement !== field) return false
   const from = edit.changes[0]!.from
@@ -102,7 +102,7 @@ export function useMarkdownKeys(
     e.preventDefault()
     const next = editMarkdownPrompt(prompt, edit)
     if (field.maxLength >= 0 && next.text.length > field.maxLength) return true
-    if (!prompt.marks.length && replace(field, edit, next.text)) {
+    if (!prompt.marks.length && insertEdit(field, edit, next.text)) {
       lastEdit.current = next.text
       return true
     }

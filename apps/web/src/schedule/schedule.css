@@ -1,34 +1,31 @@
-.kr dialog.sc {
-  width: min(830px, 96vw);
-  max-width: none;
-  max-height: 92dvh;
-  padding: 0;
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--line3);
-  border-radius: 16px;
-  box-shadow: 0 20px 80px #0005;
+.sc {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   font-size: 14px;
-  overscroll-behavior: contain;
 }
-.sc::backdrop {
-  background: #080c1466;
+.sc-head {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
 }
-.kr .sc:has(form) {
-  width: min(460px, 96vw);
+.sc-head strong {
+  font-size: 17px;
 }
-.sc header,
+.sc-head small {
+  margin-left: auto;
+  margin-right: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
 .sc nav,
-.sc footer,
 .sc-row {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-.sc header {
-  padding: 12px 18px;
-  border-bottom: 1px solid var(--line);
-  font-size: 17px;
 }
 .sc strong,
 .sc-row > div,
@@ -40,10 +37,7 @@
   color: var(--muted);
   font-size: 12px;
 }
-.sc header small {
-  margin-right: 8px;
-}
-.kr .sc button {
+.kr .sc button:where(:not([class^='ui-'])) {
   border-radius: 8px;
   min-height: 34px;
   min-width: 32px;
@@ -54,11 +48,10 @@
   gap: 5px;
   font-size: 13px;
 }
-.kr .sc button:hover,
+.kr .sc button:where(:not([class^='ui-'])):hover,
 .kr .sc button[aria-pressed='true'] {
   background: var(--active);
 }
-.kr .sc .primary,
 .kr .sc-grid button[aria-pressed='true'] {
   background: var(--accent-fill);
   color: var(--accent-on);
@@ -67,16 +60,16 @@
 .sc-body {
   display: grid;
   grid-template-columns: 1.1fr 1fr;
+  flex: 1;
+  min-height: 0;
 }
-.sc section,
-.sc form {
+.sc section {
+  overflow-y: auto;
   min-width: 0;
   padding: 18px;
 }
 .sc section + section {
   background: var(--bg);
-  max-height: 440px;
-  overflow: auto;
 }
 .sc nav {
   flex-wrap: wrap;
@@ -108,17 +101,17 @@
 .sc-grid [aria-current] {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
-.sc i {
+:is(.sc, .sc-head) i {
   display: inline-block;
   width: 6px;
   height: 6px;
   background: #419de6;
   border-radius: 50%;
 }
-.sc i.tickets {
+:is(.sc, .sc-head) i.tickets {
   background: #36b993;
 }
-.sc i.agent {
+:is(.sc, .sc-head) i.agent {
   background: #a58be6;
 }
 .sc-row {
@@ -137,16 +130,7 @@
   margin-bottom: 4px;
 }
 .sc p {
-  padding: 16px;
-}
-.sc form {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: minmax(0, 1fr);
-}
-.sc label {
-  font-size: 13px;
-  min-width: 0;
+  padding: 12px 0;
 }
 .sc input[type='checkbox'] {
   accent-color: var(--accent);
@@ -154,46 +138,15 @@
   height: 17px;
   vertical-align: middle;
 }
-.kr .sc :is(select, textarea, input:not([type='checkbox'])) {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  padding: 8px;
-  margin-top: 4px;
-  border: 1px solid var(--line2);
-  background: var(--bg);
-  color: var(--text);
-  border-radius: 7px;
-  font: inherit;
-  min-height: 38px;
-}
-.kr .sc input {
-  color-scheme: dark;
-}
-.kr.light .sc input,
-.light .kr .sc input {
-  color-scheme: light;
+.sc nav + .sc-times {
+  margin-top: 10px;
 }
 .sc-times {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
-.sc footer {
-  justify-content: flex-end;
-}
-/* 양식이 화면보다 길어도 저장 단추가 잘리지 않게 아래에 붙여 둔다. */
-.sc form > footer {
-  position: sticky;
-  bottom: 0;
-  margin-bottom: -18px;
-  padding: 10px 0 18px;
-  background: var(--panel);
-}
-.kr .sc .danger,
-.sc [role='alert'] {
-  margin-right: auto;
+.sc .danger {
   color: var(--redtext);
 }
 @media (max-width: 760px) {
@@ -213,9 +166,6 @@
   .kr .sc nav button {
     padding: 5px 7px;
   }
-  .kr .sc form label {
-    font-size: 16px;
-  }
 }
 .sc-tools {
   display: flex;
@@ -227,8 +177,7 @@
 .sc-tools nav {
   flex-shrink: 0;
 }
-.kr .sc .sc-tools input {
-  margin: 0;
+.sc-tools .ui-input {
   flex: 1;
 }
 .kr .sc .sc-tools button {
@@ -328,16 +277,7 @@
     grid-template-columns: 100px minmax(0, 1fr);
   }
 }
-.sc fieldset {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  padding: 0;
-  margin: 0;
-  min-width: 0;
-  border: 0;
-}
-.sc i.google {
+:is(.sc, .sc-head) i.google {
   background: #578ef7;
 }
 .sc-connection {
@@ -354,23 +294,12 @@
   line-height: 1.5;
   flex: 1 1 220px;
 }
-.kr .sc .sc-connection button,
-.kr .sc .sc-google {
+.kr .sc .sc-connection button {
   border: 1px solid var(--line2);
   font-size: 12px;
 }
-.sc header {
-  flex-wrap: wrap;
-}
 @media (max-width: 480px) {
-  .sc header {
-    padding: 10px;
-  }
-  .sc header small {
-    font-size: 10px;
-    margin: 0;
-  }
-  .kr .sc .sc-google {
-    padding: 4px 6px;
+  .sc-head small {
+    margin-left: 0;
   }
 }

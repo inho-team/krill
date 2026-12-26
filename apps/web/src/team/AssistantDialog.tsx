@@ -3,11 +3,17 @@ import { useState } from 'react'
 import { assistantName } from '../agent/Assistant.js'
 import { usePitter, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { fieldLabel, ghostBtn } from './DialogFrame.js'
+import type { ProfileSource } from './BotProfile.js'
+import { fieldLabel } from './DialogFrame.js'
 import { MemberDialog } from './MemberDialog.js'
 
 /** 비서 설정. Bot 설정과 같은 창에 새 대화, 바탕 지시문, 앞 대화를 더한다. */
-export function AssistantDialog(p: { store: PitterStore; onClose(): void; onConnectEngine(): void }) {
+export function AssistantDialog(p: {
+  store: PitterStore
+  profile: ProfileSource
+  onClose(): void
+  onConnectEngine(): void
+}) {
   const { store, onClose } = p
   const { t } = useI18n()
   const bot = usePitter(store, (s) => s.assistantBot)
@@ -34,9 +40,10 @@ export function AssistantDialog(p: { store: PitterStore; onClose(): void; onConn
       }
       onClose={onClose}
       onConnectEngine={p.onConnectEngine}
+      profile={p.profile}
       assistant={{
         footer: (
-          <button disabled={!main || busy} onClick={renew} title={t('assistant.renewHint')} style={ghostBtn}>
+          <button className="ui-btn" disabled={!main || busy} onClick={renew} title={t('assistant.renewHint')}>
             {t(confirm ? 'assistant.renewConfirm' : 'assistant.renew')}
           </button>
         ),
