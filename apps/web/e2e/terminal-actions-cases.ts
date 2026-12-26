@@ -242,6 +242,7 @@ export function registerTerminalActionsTests() {
 
   test('작업 넘기기는 전체 기록을 순서대로 새 탭에 보내고 원래 터미널을 유지한다', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=handoff')
+    await closeChannelTab(page)
     await page.locator('[data-kind=terminal]').first().click()
     const term = page.locator('[data-terminal]').first()
     await expect(page.locator('.terminal-switch').first()).toBeVisible()
