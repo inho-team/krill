@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import './dock.css'
 
-/** 대화에 72px을 남기도록 대기열, 작성창, 요청 카드 순으로 줄인다. */
+/** Shrinks the queue, the composer, then the request cards, to leave 72px for the conversation. */
 export function useDockFit(hasPrompts: boolean) {
   const dock = useRef<HTMLDivElement>(null)
   const [tight, setTight] = useState(false)
@@ -15,7 +15,7 @@ export function useDockFit(hasPrompts: boolean) {
       const transcript = pane.querySelector<HTMLElement>('.transcript-viewport')
       const available = (transcript?.clientHeight ?? 0) + el.clientHeight - 72
       const queue = el.querySelector('[data-auto-fold]')
-      // 접힌 목록도 원래 높이로 측정해야 창을 늘렸을 때 다시 펼칠 수 있다.
+      // A collapsed list must also be measured at its original height, so it can expand again when the window grows.
       const prompts = el.querySelector<HTMLElement>('.approval-dock')
       const top = prompts?.scrollTop ?? 0
       const dockTop = el.scrollTop
@@ -41,7 +41,7 @@ export function useDockFit(hasPrompts: boolean) {
     }
     const changes = new MutationObserver(observe)
     changes.observe(el, { childList: true, subtree: true, attributeFilter: ['data-auto-fold'] })
-    // 이미 최대 높이에 닿은 입력란은 글이 줄어도 크기 변경 알림이 오지 않을 수 있다.
+    // An input already at its maximum height may get no resize notification even when the text shrinks.
     el.addEventListener('input', schedule)
     observe()
     fit()

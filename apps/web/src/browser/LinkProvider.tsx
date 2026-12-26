@@ -29,7 +29,7 @@ export function LinkProvider({ store, children }: { store: PitterStore; children
       if (route === 'none') return
       e.preventDefault()
       if (route === 'actions') {
-        // 글자를 눌러도 링크 전체를 기준으로 삼아 Esc 뒤에 초점이 링크로 돌아간다.
+        // Pressing text uses the whole link as the anchor, so focus returns to the link after Esc.
         const target = e.target instanceof Element ? e.target : document.body
         const anchor = target.closest<HTMLElement>('a, [tabindex]') ?? document.body
         setMenu({ ...linkAction(url, anchor, e), url })

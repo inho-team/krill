@@ -18,7 +18,7 @@ function turnOffText(busy: boolean, sure: boolean) {
   return sure ? 'extensions.turnOffSure' : 'extensions.turnOff'
 }
 
-/** 프로필마다 확장 프로그램을 켜고, 더하고, 지운다. */
+/** Turns extensions on, adds them and removes them per profile. */
 export function ExtensionsDialog({
   api,
   profiles,
@@ -27,7 +27,7 @@ export function ExtensionsDialog({
 }: {
   api: ExtensionBridge
   profiles: BrowserProfile[]
-  /** 지금 탭의 프로필. */
+  /** The current tab's profile. */
   profile?: string | undefined
   onClose(): void
 }) {
@@ -35,11 +35,11 @@ export function ExtensionsDialog({
   const [profile, setProfile] = useState(first)
   const [got, setGot] = useState<{ profile: string; list: ExtensionList }>()
   const [store, setStore] = useState('')
-  /** 하는 중인 일. 끝날 때까지 다른 것을 누르지 못한다. */
+  /** The task in progress. Nothing else can be pressed until it ends. */
   const [busy, setBusy] = useState<'use' | 'add' | 'one'>()
   const [failed, setFailed] = useState<string>()
   const [said, setSaid] = useState('')
-  /** 한 번 더 눌러야 하는 것: 끄기나 지울 확장의 id. */
+  /** Things that need a second press: the id of the extension to turn off or remove. */
   const [sure, setSure] = useState<string>()
   const turn = useRef(0)
   useEscape(onClose)

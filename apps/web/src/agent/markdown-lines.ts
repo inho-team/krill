@@ -1,4 +1,4 @@
-// Orca에서 인용과 편집에 필요한 코드 블록과 목록을 구분하는 부분을 가져왔다. 출처는 NOTICE.md에 있다.
+// The part of Orca that tells code blocks and lists apart, needed for quoting and editing. The source is in NOTICE.md.
 export type Line = { start: number; end: number; text: string }
 
 export function lineAt(text: string, offset: number): Line {

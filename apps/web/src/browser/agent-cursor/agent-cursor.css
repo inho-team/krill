@@ -30,7 +30,7 @@
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   opacity: 0;
 }
-/* 에이전트가 조작하는 동안 가장자리가 은은하게 밝아졌다 어두워진다. */
+/* While the agent operates, the edges softly brighten and dim. */
 .agent-cursor-layer::before {
   content: '';
   position: absolute;

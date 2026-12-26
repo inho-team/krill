@@ -29,10 +29,10 @@ export type Viewport = {
 export const TranscriptContext = createContext<Viewport | null>(null)
 const keyOf = (row: Row) => (Array.isArray(row) ? row[0]!.id : row.id)
 
-/** 답변 위에 붙는 발신자 줄의 높이. 질문은 말풍선 여백이 없어지는 만큼과 같아 더하지 않는다. */
+/** The height of the sender line above an answer. Nothing is added for questions because it equals the bubble margin they lose. */
 const BYLINE = 24
 
-/** 실제로 그리기 전에는 짧은 메시지의 기본 높이와 명시적인 줄바꿈만 반영한다. */
+/** Before the actual render, only a short message's base height and explicit line breaks are counted. */
 function estimate(row: Row, mobile: boolean, next: Row | undefined, byline: boolean) {
   if (Array.isArray(row)) return mobile ? 36 : 25.125
   const lines = 1 + (row.text?.match(/\n/g)?.length ?? 0)
@@ -84,7 +84,7 @@ export function VirtualRows({
     },
     [layout, expanded, focus],
   )
-  // 가상 목록의 가변 인스턴스는 이 컴포넌트 안에서만 읽고 React Compiler의 메모이제이션을 끈다.
+  // The virtual list's mutable instance is read only inside this component, and React Compiler memoization is turned off.
   // oxlint-disable-next-line react/incompatible-library
   const virtual = useVirtualizer<HTMLDivElement, HTMLDivElement>({
     count: rows.length,
@@ -96,14 +96,14 @@ export function VirtualRows({
     gap: 16,
     scrollMargin: margin,
     rangeExtractor,
-    // 그림의 높이를 잰 프레임에서 목록 높이를 다시 바꾸면 상위 스크롤 칸의 크기 알림이 누락된다.
+    // Changing the list height again in the frame that measured an image makes the parent scroller miss its resize notification.
     useAnimationFrameWithResizeObserver: true,
     anchorTo: 'end',
   })
   useLayoutEffect(() => {
-    // 화면 위쪽 행의 높이가 바뀌면 가상 목록이 보정하고, 행 내부 변화는 useStick이 맡는다.
+    // The virtual list corrects for height changes in rows above the view; useStick handles changes inside a row.
     virtual.shouldAdjustScrollPositionOnItemSizeChange = (row, _, instance) => row.end <= (instance.scrollOffset ?? 0)
-    // 개발 모드에서 가상 목록이 다시 붙을 때 초기 위치로 돌아가는 것을 막는다.
+    // Prevents a jump back to the initial position when the virtual list remounts in development mode.
     viewport.settle()
     const el = root.current
     if (!el) return

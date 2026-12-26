@@ -5,7 +5,7 @@ import { useI18n } from '../i18n/index.js'
 
 export type Prompt = { id: string; text: string; reply: string; index: number; folded: string; at?: number }
 
-// 소문자로 바꾸면 글자 수가 달라지는 경우와 이모지, 결합 문자를 원문의 한 글자 단위로 표시한다.
+// Marks emoji, combining characters and letters whose length changes when lowercased, one original character at a time.
 const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null
 export function railLabel(text: string, needle: string, selected: boolean) {
   const folded = text.toLocaleLowerCase()
@@ -95,7 +95,7 @@ export function RailPreview({
   const active = results[current]
   const panel = useRef<HTMLDivElement>(null)
   const line = useRef<HTMLSpanElement>(null)
-  // 펼친 줄의 실제 높이에서 소수점을 버려 앞뒤 검색 결과가 반 픽셀씩 흔들리지 않게 한다.
+  // Drops the fraction from the expanded row's real height so the search results around it do not shift by half pixels.
   useLayoutEffect(() => {
     const el = line.current
     if (!el) {

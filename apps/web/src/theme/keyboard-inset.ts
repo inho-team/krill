@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
 
 /**
- * 화면 자판이 가린 높이(px). iOS의 자판은 화면을 줄이지 않고 덮으므로 앱 뿌리가 이만큼 줄인다.
- * 뿌리(App, MobileApp)에서만 쓴다. 안쪽 칸이 또 빼면 두 번 줄어든다.
+ * The height covered by the on-screen keyboard (px). The iOS keyboard covers the screen without shrinking it, so the app root shrinks by this much.
+ * Used only at the root (App, MobileApp). If an inner pane subtracted it too, it would shrink twice.
  */
 export function useKeyboardInset(): number {
   const [inset, setInset] = useState(0)
   useEffect(() => {
     const v = window.visualViewport
     if (!v) return
-    // 두 손가락으로 확대하면 height가 배율만큼 줄어든다. 자판과 헷갈리지 않게 되돌려 잰다.
+    // Pinch zoom reduces height by the scale. Corrected so it is not mistaken for the keyboard.
     const measure = () =>
       setInset(Math.max(0, Math.round(window.innerHeight - v.height * v.scale - (v.scale > 1 ? 0 : v.offsetTop))))
     measure()
@@ -23,5 +23,5 @@ export function useKeyboardInset(): number {
   return inset
 }
 
-/** 자판을 뺀 앱 높이. */
+/** The app height without the keyboard. */
 export const appHeight = (inset: number): string => (inset ? `calc(100dvh - ${inset}px)` : '100dvh')

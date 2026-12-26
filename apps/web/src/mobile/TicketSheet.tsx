@@ -35,7 +35,7 @@ const btn = (primary: boolean): CSSProperties => ({
   color: primary ? 'var(--accent-on)' : 'var(--text)',
 })
 
-/** 모바일 티켓 시트(시안에 없어 만든 것). 데스크톱 대화상자와 같은 항목, 상태는 네 칸 세그먼트. */
+/** The mobile ticket sheet (not in the mockup, so designed here). Same fields as the desktop dialog; status is a four-part segment. */
 export function TicketSheet(p: {
   ticket?: Ticket
   status?: TicketStatus
@@ -44,9 +44,9 @@ export function TicketSheet(p: {
   onDelete(): Promise<void>
   onStart(): void
   onClose(): void
-  /** 연 티켓이 다른 화면에서 지워졌다(입력은 남기고 저장만 막는다). */
+  /** The open ticket was deleted on another screen (keeps the input and only blocks saving). */
   gone?: boolean
-  /** 에이전트의 브라우저 공간. 이 티켓의 것만 보인다. */
+  /** Agent browser spaces. Shows only those of this ticket. */
   spaces?: BrowserSpaceView[]
   onSpace?(id: string): void
 }) {
@@ -61,7 +61,7 @@ export function TicketSheet(p: {
     setBusy(true)
     fn().then(after, () => setBusy(false))
   }
-  /** 고친 글이 있으면 저장한 뒤 공간을 연다. 저장할 수 없으면 그대로 둔다. */
+  /** If there are edits, saves them before opening the space. If they cannot be saved, stays as is. */
   const openSpace = (id: string) => {
     const go = () => {
       p.onSpace?.(id)

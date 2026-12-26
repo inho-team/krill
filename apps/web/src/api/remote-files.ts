@@ -16,12 +16,12 @@ import type {
 import { isDeclined } from '../admin/unlock.js'
 import { ApiFailure } from './client.js'
 
-/** 저장한 서버의 파일과 전송. 바뀌었다는 알림(transfers.changed)에는 내용이 없어 화면이 다시 읽는다. */
+/** Files and transfers on saved servers. The change notice (transfers.changed) has no content, so the screen reads again. */
 export type RemoteFilesClient = {
-  /** 파일용 연결을 연다. 터미널과 같은 물음이 돌아온다. */
+  /** Opens a file connection. Returns the same prompts as a terminal. */
   open(id: string): Promise<ConnectionResult>
   list(id: string, path: string): Promise<FolderListing>
-  /** Pitter가 켜진 컴퓨터의 폴더. 경로가 없으면 홈 폴더다. */
+  /** A folder on the computer running Pitter. Without a path, the home folder. */
   local(path?: string): Promise<FolderListing>
   read(id: string, path: string): Promise<RemoteText>
   save(id: string, q: RemoteTextSave): Promise<RemoteTextSaved>
@@ -34,7 +34,7 @@ export type RemoteFilesClient = {
   checkTransfer(q: TransferCheck): Promise<TransferPlan>
   createTransfer(q: TransferCreate): Promise<Transfer>
   actTransfer(id: string, action: TransferAction['action']): Promise<Transfer>
-  /** 멈추고 목록에서 뺀다. 끝난 것은 기록만 지운다. */
+  /** Stops it and removes it from the list. For finished ones, only the record is deleted. */
   cancelTransfer(id: string): Promise<TransferCanceled>
 }
 
@@ -58,7 +58,7 @@ export function createRemoteFilesClient(admin: Admin): RemoteFilesClient {
     countRemoval: (id, paths) => admin(at(id, '/remove/check'), send({ paths })),
     remove: async (id, paths, confirm) =>
       void (await admin(at(id, '/remove'), send({ paths, ...(confirm === undefined ? {} : { confirm }) }))),
-    // 알림을 받고 다시 읽는 것이라 잠겨 있어도 묻지 않는다.
+    // This rereads after a notice, so it does not prompt even when locked.
     transfers: () => admin(transfers, {}, { quiet: true }),
     checkTransfer: (q) => admin(`${transfers}/check`, send(q)),
     createTransfer: (q) => admin(transfers, send(q)),
@@ -67,7 +67,7 @@ export function createRemoteFilesClient(admin: Admin): RemoteFilesClient {
   }
 }
 
-/** 서버가 알린 파일 오류의 까닭. 다른 오류면 undefined. */
+/** The reason for a file error reported by the server. undefined for other errors. */
 export const fileFailureOf = (e: unknown): FileFailure | undefined =>
   e instanceof ApiFailure && e.error.code === 'file_failed' && 'failure' in e.error
     ? (e.error.failure as FileFailure)
@@ -75,13 +75,13 @@ export const fileFailureOf = (e: unknown): FileFailure | undefined =>
 
 type Deps = {
   client: RemoteFilesClient
-  /** 물음을 주고받으며 파일용 연결을 연다. 그만두면 undefined. */
+  /** Opens a file connection while exchanging prompts. undefined if stopped. */
   openFiles(id: string): Promise<{ home: string } | undefined>
   setTransfers(transfers: Transfer[]): void
   notify(e: unknown): void
 }
 
-/** 파일용 연결은 쉬면 서버가 끊는다. 닫혀 있으면 다시 열고 하던 일을 한 번 더 한다. */
+/** The server closes idle file connections. If closed, reopens it and retries the task once. */
 export function createRemoteFileTools(d: Deps) {
   const withFiles = async <T>(id: string, run: (files: RemoteFilesClient) => Promise<T>): Promise<T> => {
     try {
@@ -92,7 +92,7 @@ export function createRemoteFileTools(d: Deps) {
     }
   }
   let reading = 0
-  /** 파일 화면을 열기 전에는 전송 목록을 읽지 않는다. */
+  /** The transfer list is not read before a file screen is opened. */
   let watching = false
   const read = async (): Promise<void> => {
     const turn = ++reading

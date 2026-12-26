@@ -3,7 +3,7 @@ import { cacheCountdown, earliestPromptIdle, type TimedAgent } from '../api/prom
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { useI18n } from '../i18n/index.js'
 
-// 워크트리와 세션별 타이머가 한 시계를 공유한다. 화면이 가려지거나 남은 시간이 없으면 멈춘다.
+// The timers for worktrees and sessions share one clock. It stops when the screen is hidden or no time is left.
 const listeners = new Map<() => void, number>()
 let interval: ReturnType<typeof setInterval> | undefined
 function schedule() {

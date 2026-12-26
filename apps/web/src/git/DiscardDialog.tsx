@@ -8,17 +8,17 @@ import { STATUS_COLOR } from './ChangeRow.js'
 
 type At = Pick<GitChange, 'path' | 'area'>
 const keyOf = (c: At) => `${c.area}:${c.path}`
-/** 버리면 파일 자체가 디스크에서 사라진다. */
+/** Discarding removes the file itself from disk. */
 const vanishes = (c: GitChange) => c.status === 'U' || c.status === 'A' || c.status === 'C'
 
-/** 버릴 변경을 고르고 이름을 확인한 뒤 버린다. 확인한 뒤 파일이 바뀌었으면 서버가 버리지 않는다. */
+/** Choose the changes to discard, check their names, then discard. If a file changed after the check, the server does not discard it. */
 export function DiscardDialog(p: {
   client: PitterClient
   worktree: WorktreeRef
-  /** 처음에 골라 둘 변경. */
+  /** The changes selected at first. */
   first?: At | undefined
   phone?: boolean | undefined
-  /** 버린 뒤 상태를 다시 읽는다. */
+  /** Rereads the state after discarding. */
   onDone(): void
   notify(e: unknown): void
   onClose(): void
@@ -59,7 +59,7 @@ export function DiscardDialog(p: {
       })
       p.onDone()
       if (r.state === 'changed') {
-        // 그대로인 파일만 골라 둔다. 바뀐 파일은 다시 보고 고른다.
+        // Keeps only unchanged files selected. Changed files must be reviewed and selected again.
         const before = new Map(chosen.map((f) => [keyOf(f), f.token]))
         setPicked(new Set(r.files.filter((f) => before.get(keyOf(f)) === f.token).map(keyOf)))
         setFiles(r.files)

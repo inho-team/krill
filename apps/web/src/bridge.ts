@@ -1,8 +1,8 @@
-// 0.4.1까지의 원격 앱은 이 화면에 정보를 window.krill로 넘긴다. 다른 모듈보다 먼저 새 이름으로 잇는다.
+// Remote apps up to 0.4.1 pass information to this screen through window.krill. Links it to the new name before any other module.
 const old = (window as { krill?: Window['pitter'] }).krill
 if (!window.pitter && old) window.pitter = old
 
-// 이름을 바꾸기 전에 저장한 화면 설정(언어, 패널 폭, 배치)을 새 이름으로 한 번 옮긴다.
+// Moves the screen settings saved before the rename (language, panel widths, layout) to the new names once.
 for (const get of [() => localStorage, () => sessionStorage])
   try {
     const kept = get()
@@ -13,7 +13,7 @@ for (const get of [() => localStorage, () => sessionStorage])
       kept.removeItem(key)
     }
   } catch {
-    // 저장소를 막은 브라우저. 기본값으로 쓴다.
+    // A browser with storage blocked. Uses defaults.
   }
 
 export {}

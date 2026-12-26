@@ -3,7 +3,7 @@ import type { PitterClient } from './client.js'
 
 const REFS = ['main', 'origin/main', 'feat/desktop-tabs', 'origin/feat/desktop-tabs', 'docs/release-0.3.1-result']
 
-/** 잃을 것이 있는 가짜 워크트리. 나머지는 깨끗하다. */
+/** A fake worktree with something to lose. The rest are clean. */
 const RISKY = 'k-2'
 const checkOf = (name: string, id: string, token: string): RemovalCheck => ({
   name,
@@ -19,8 +19,8 @@ const checkOf = (name: string, id: string, token: string): RemovalCheck => ({
 const NOTHING = { count: 0, samples: [], complete: true }
 
 /**
- * 화면 확인용 가짜 워크트리(?mock=1). 만들고 지우면 목록이 바뀐다.
- * admin: 폰에서 잃을 것이 있는 워크트리를 지울 때 잠금을 묻는다.
+ * Fake worktrees for checking the screen (?mock=1). The list changes when they are created or removed.
+ * admin: on a phone, asks to unlock before removing a worktree with something to lose.
  */
 export function createMockWorktrees(
   trees: Record<string, TreeRepo[]>,
@@ -46,7 +46,7 @@ export function createMockWorktrees(
         emit({ v: 1, type: 'tree.changed', hostId })
         return { pinned }
       }),
-    // 다른 화면 시험을 가리지 않게 ?tidy=1일 때만 후보를 준다.
+    // Returns candidates only with ?tidy=1, so they do not cover other screen tests.
     merged: async (hostId) =>
       !new URLSearchParams(location.search).has('tidy')
         ? []

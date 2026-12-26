@@ -1,4 +1,4 @@
-// Orca 791edad3a27의 이미지 주석 좌표와 PNG 그리기 코드를 옮겼다. 라이선스는 apps/web/NOTICE.md에 있다.
+// Image annotation coordinates and PNG drawing code ported from Orca 791edad3a27. The license is in apps/web/NOTICE.md.
 const NATIVE_CHAT_NOTE_IMAGE_MAX_EDGE = 2000
 const GENERATED_NOTE_IMAGE_MAX_BYTES = 3.75 * 1024 * 1024
 

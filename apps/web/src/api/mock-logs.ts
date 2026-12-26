@@ -21,7 +21,7 @@ const samples: Record<LogSource['kind'], LogLine[]> = {
   ],
   page: [line(1, 'warn', 'app.js:12', 'Deprecated API')],
 }
-/** 로그 탭의 견본. */
+/** Sample for the log tab. */
 export const mockLogs = (): PitterClient['logs'] => ({
   read: async ({ source, log, after }) => {
     const id = JSON.stringify(source)

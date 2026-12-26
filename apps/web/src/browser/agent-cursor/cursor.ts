@@ -11,20 +11,20 @@ import {
   type CursorMotion,
 } from './spring.js'
 
-// 에이전트가 누를 자리를 보이는 커서. orca(MIT)의 agent-cursor에서 옮겨 줄였다(출처: packages/orca-client/NOTICE.md).
+// The cursor that shows where the agent will press. Ported and trimmed from orca's (MIT) agent-cursor (source: packages/orca-client/NOTICE.md).
 
 export type AgentCursor = {
-  /** 층의 좌표로 옮긴다. 닿으면 onArrived(n)을 부른다. */
+  /** Moves to layer coordinates. Calls onArrived(n) on arrival. */
   moveTo(target: CursorPoint, n: number): void
-  /** 누른 자리에서 고리가 퍼진다. */
+  /** A ring spreads from the pressed spot. */
   press(target: CursorPoint): void
-  /** 보이거나 숨긴다. 숨은 커서는 다음 자리에 바로 나타난다. */
+  /** Shows or hides it. A hidden cursor appears directly at the next position. */
   setVisible(visible: boolean): void
   destroy(): void
 }
 type Options = { onArrived(n: number): void; reducedMotion(): boolean }
 
-/** 화살표의 끝은 22×24 상자의 (3, 2)에 있다. */
+/** The arrow's tip is at (3, 2) in the 22×24 box. */
 const GLYPH =
   'M3 2.6v16.1c0 .6.7.9 1.1.5l3.9-3.6 2.5 5.8c.2.4.6.6 1 .4l2.4-1c.4-.2.6-.6.4-1l-2.5-5.7 5.3-.3c.6 0 .9-.8.4-1.2L4.1 2.1C3.6 1.7 3 2 3 2.6Z'
 
@@ -48,7 +48,7 @@ function createCursorElement(layer: HTMLElement): {
   layer.appendChild(cursor)
   return { cursor, glyph }
 }
-/** 누른 자리에서 한 번 퍼지고 사라지는 고리. */
+/** A ring that spreads once from the pressed spot and disappears. */
 function playPressRing(layer: HTMLElement, at: CursorPoint, reducedMotion: boolean): void {
   const ring = document.createElement('div')
   ring.className = 'agent-cursor-ring'
@@ -61,7 +61,7 @@ function playPressRing(layer: HTMLElement, at: CursorPoint, reducedMotion: boole
   moving.onfinish = moving.oncancel = () => ring.remove()
 }
 
-/** 작고 흐린 커서에서 나타나고, 가는 쪽으로 눌리며, 향하는 쪽으로 돈다. */
+/** Emerges from a small, faint cursor, squashes in the direction of travel, and turns toward its heading. */
 function writeCursorFrame(
   cursor: HTMLElement,
   frame: {
@@ -101,11 +101,11 @@ const WOBBLE_S = 1.41
 const WOBBLE_PERIOD_S = 0.66
 const WOBBLE_DEG = 12.5
 const SQUASH = 0.15
-/** 처음 나타날 때는 이만큼 보인 뒤에 닿은 것으로 본다. */
+/** On first appearance, counts as arrived after being visible this long. */
 const APPEARED_VISIBILITY = 0.9
 const IDLE_DIM_DELAY_MS = 1500
 const IDLE_OPACITY = '0.5'
-/** 층 안에 커서를 만든다. 층은 페이지를 꼭 맞게 덮어야 한다. 움직이는 동안만 그리고 멈추면 쉰다. */
+/** Creates the cursor inside a layer. The layer must exactly cover the page. Draws only while moving and rests when still. */
 export function createAgentCursor(layer: HTMLElement, options: Options): AgentCursor {
   const { cursor, glyph } = createCursorElement(layer)
 
@@ -314,7 +314,7 @@ export function createAgentCursor(layer: HTMLElement, options: Options): AgentCu
         return
       }
       if (hidden) {
-        // 옛 자리에서 날아오지 않고 누를 자리에 나타난다.
+        // Appears where it will press instead of flying in from the old position.
         jumpTo(target)
       } else if (motion?.end.x !== target.x || motion.end.y !== target.y) {
         motion = planCursorMotion(point, target, {

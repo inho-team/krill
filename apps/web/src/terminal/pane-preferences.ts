@@ -10,7 +10,7 @@ import { createRendering } from './rendering.js'
 type Value<T> = Exclude<T, 'default'>
 const pick = <T>(value: T, fallback: Value<T>) => (value === 'default' ? fallback : value) as Value<T>
 
-/** 고르지 않은 값은 화면에 맞춘다. 모바일은 줄을 넓게, 데스크톱은 orca처럼 촘촘하게 쓴다. */
+/** Values not chosen fit the screen. Mobile uses wide line spacing; desktop is dense like orca. */
 export function terminalOptions(s: PitterSettings, mobile: boolean, light: boolean) {
   return {
     lineHeight: pick(s.terminalLineHeight, mobile ? 1.7 : 1),
@@ -110,7 +110,7 @@ export function attachPreferences(
   attachTerminalMouseWheelMultiplier(term, {
     getTuiMouseWheelMultiplier: () => optionsRef.current.settings.terminalTuiScrollSensitivity,
   })
-  // 포커스 칸은 커서 깜빡임으로 구분한다(칸 머리가 없음, 7.2절 Q5).
+  // The focused pane is marked by the blinking cursor (no pane header, section 7.2 Q5).
   const ta = term.textarea
   const onFocus = () => {
     term.options.cursorBlink = optionsRef.current.settings.cursorBlink

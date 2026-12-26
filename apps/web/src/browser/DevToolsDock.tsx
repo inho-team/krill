@@ -7,7 +7,7 @@ import { usePlacedPage } from './usePlacedPage.js'
 
 type Layout = { side: 'bottom' | 'right'; bottom: number; right: number }
 const KEY = 'pitter.browserDevtools'
-/** 처음 크기와 한계는 orca와 같다(칸에서 차지하는 몫). */
+/** The initial size and limits match orca (share of the pane). */
 const FIRST: Layout = { side: 'bottom', bottom: 0.4, right: 0.45 }
 const MIN = 0.15
 const clamp = (n: unknown, or: number) =>
@@ -26,7 +26,7 @@ function load(): Layout {
   }
 }
 
-/** 페이지와, 열려 있으면 그 옆이나 아래에 붙인 개발자 도구. 도구도 데스크톱 앱이 이 자리 위에 그린다. */
+/** The page, with the developer tools docked beside or below it when open. The desktop app draws the tools over this spot too. */
 export function DevToolsSplit(p: {
   pageId: string
   open: boolean

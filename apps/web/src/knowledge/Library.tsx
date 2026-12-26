@@ -8,7 +8,7 @@ import { Problem } from './Sheet.js'
 import { snippet, wordIn } from './source-text.js'
 import { placeText, useAction } from './text.js'
 
-/** 상태를 모양과 글로 함께 보인다. */
+/** Shows the state with both a shape and text. */
 const MARK = { reading: '◐', ready: '✓', unreadable: '✕' } as const
 export function statusText(t: Translate, s: KnowledgeSource): string {
   const why = s.status === 'unreadable' && s.reason ? `: ${t(`knowledge.reason.${s.reason}`)}` : ''
@@ -67,7 +67,7 @@ export function SourceList(p: {
   open: string | undefined
   adding: Adding
   notes: AddNote[]
-  /** 넣을 수 없는 앱이다. */
+  /** This app cannot add sources. */
   blocked: boolean
   onClearNotes(): void
   onAdd(): void
@@ -122,10 +122,10 @@ export function SourceList(p: {
   )
 }
 
-/** titles는 결과에 나온 자료의 제목이다. */
+/** titles holds the titles of the sources in the results. */
 export type SearchState = { text: string; hits: KnowledgeHit[]; titles: Record<string, string> } | undefined
 
-/** 찾기. AI를 쓰지 않는다. 결과가 있는 동안 목록 자리에 결과를 보인다. */
+/** Search. Does not use AI. While there are results, they replace the list. */
 export function Search(p: {
   client: KnowledgeClient
   topicId: string | undefined

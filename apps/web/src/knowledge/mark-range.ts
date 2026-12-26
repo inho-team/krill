@@ -14,8 +14,8 @@ type Node = {
 export const MARK = 'kn-mark'
 
 /**
- * 마크다운으로 그린 원문에서 range의 글자를 칠하는 rehype 플러그인. range는 마크다운 글에서의 자리다.
- * 그린 글자가 원문의 어디에서 왔는지를 앞에서부터 차례로 맞춘다. `\_`처럼 원문에만 있는 글자는 건너뛴다.
+ * A rehype plugin that highlights the characters of range in a source rendered from Markdown. range is a position in the Markdown text.
+ * Matches rendered characters to the source text in order from the start. Characters only in the source, as in `\_`, are skipped.
  */
 export function markRange(range: Range) {
   return () => (tree: Node, file: { toString(): string }) => {
@@ -52,7 +52,7 @@ export function markRange(range: Range) {
         start: node.position?.start.offset ?? inherited.start,
         end: node.position?.end.offset ?? inherited.end,
       }
-      // 코드 블록은 글자만 받는 부품으로 그린다. 안을 나누지 않고 블록째 칠한다.
+      // Code blocks are drawn by a component that takes only text. Highlights the whole block without splitting it.
       if (node.tagName === 'pre') {
         cursor = Math.max(cursor, at.end)
         if (at.start >= range.end || at.end <= range.start) return [node]

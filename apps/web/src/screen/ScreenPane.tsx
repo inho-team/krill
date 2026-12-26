@@ -8,7 +8,7 @@ import { MonitorIcon } from '../theme/icons.js'
 import { SHORTCUTS } from './screen-input.js'
 import { useScreen, type ScreenState } from './use-screen.js'
 
-/** 화면 위에 덮는 안내. live에는 없다. */
+/** The guidance that covers the screen. Absent when live. */
 const NOTES: Record<Exclude<ScreenState, 'live'>, MessageKey> = {
   starting: 'screen.starting',
   reconnecting: 'device.status.reconnecting',
@@ -28,12 +28,12 @@ const REOPENABLE = new Set<ScreenState>([
   'disabled',
   'unavailable',
 ])
-/** 크기를 모를 때 쓰는 모니터 비율. */
+/** The monitor ratio used when the size is unknown. */
 const DEFAULT_SCREEN: Size = { width: 16, height: 9 }
 
 /**
- * 화면 탭 본문: 다른 컴퓨터의 화면을 보고 조작한다. 칸이 초점을 가지고 조작할 수 있으면 모든 키가 그 컴퓨터로 간다.
- * mobile이면 보기와 한 손가락 누르기·끌기만 된다. deps는 시험과 가짜 API가 디코더를 바꾸는 자리다.
+ * Screen tab body: views and operates another computer's screen. While the pane has focus and control is possible, every key goes to that computer.
+ * With mobile, only viewing and one-finger press and drag work. deps is where tests and the fake API replace the decoder.
  */
 export function ScreenPane({
   store,
@@ -61,13 +61,13 @@ export function ScreenPane({
   })
   const [focused, setFocused] = useState(false)
   const [stageSize, setStageSize] = useState<Size>()
-  // 숨은 칸은 초점을 잃어도 blur가 오지 않을 수 있다.
+  // A hidden pane may lose focus without a blur event.
   if (!active && focused) setFocused(false)
   const control = state === 'live' && !viewOnly
-  /** 곧 조작할 수 있는 동안에도 키를 막는다. 잠깐 끊긴 사이의 Cmd+W가 Pitter 탭을 닫지 않게 한다. */
+  /** Also blocks keys while control is about to be possible, so a Cmd+W during a brief drop does not close a Pitter tab. */
   const captures = control || state === 'starting' || state === 'reconnecting'
 
-  // 칸 크기를 재서 화면을 비율대로 맞춘다.
+  // Measures the pane and fits the screen at its ratio.
   useEffect(() => {
     const el = stageRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
@@ -78,8 +78,8 @@ export function ScreenPane({
     return () => ro.disconnect()
   }, [])
 
-  // ── 입력 ──
-  /** 화면에서 누르고 있는 포인터. 하나만 받는다. */
+  // ── Input ──
+  /** The pointer held down on the screen. Only one is accepted. */
   const pressed = useRef<{ id: number; x: number; y: number; buttons: number } | undefined>(undefined)
   const captureTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const release = useCallback(() => {
@@ -87,7 +87,7 @@ export function ScreenPane({
     pressed.current = undefined
     keys.release()
   }, [keys])
-  // 창만 초점을 잃으면 연결은 두고 눌린 것만 뗀다.
+  // If only the window loses focus, keeps the connection and releases what is held.
   useEffect(() => {
     window.addEventListener('blur', release)
     return () => {
@@ -95,14 +95,14 @@ export function ScreenPane({
       window.removeEventListener('blur', release)
     }
   }, [release])
-  // 조작할 수 없게 되면 끌기를 잊는다. 되돌아와도 누르지 않은 채로 시작한다.
+  // Forgets the drag when control is lost. It starts unpressed when control returns.
   useEffect(() => {
     if (!control) {
       clearTimeout(captureTimeout.current)
       pressed.current = undefined
     }
   }, [control])
-  // React의 onWheel은 passive라 브라우저의 확대와 뒤로 가기를 막지 못한다.
+  // React's onWheel is passive, so it cannot block the browser's zoom and back navigation.
   useEffect(() => {
     const el = canvasRef.current
     if (!el) return
@@ -125,23 +125,23 @@ export function ScreenPane({
       e.currentTarget.setPointerCapture?.(e.pointerId)
       return pointer.down(at(e.buttons), box)
     }
-    // 다른 곳에서 누른 채 들어온 포인터는 누르지 않고 지나가기만 한다.
+    // A pointer that enters already pressed elsewhere only passes over without pressing.
     if (pressed.current === undefined) return e.type === 'pointermove' ? pointer.move(at(0), box) : undefined
     const last = pressed.current
     if (last.id !== e.pointerId) return
     if (e.type === 'pointerup') {
       clearTimeout(captureTimeout.current)
       pressed.current = undefined
-      // 마지막 이동 이벤트가 생략되면 놓는 위치까지 먼저 끌어 준다.
+      // If the last move event was skipped, first drags to where it is released.
       if (last.buttons && (last.x !== current.x || last.y !== current.y)) pointer.move(at(last.buttons), box)
     } else {
-      // 캡처 중 일부 마우스는 이동 이벤트에 buttons를 싣지 않는다.
+      // Some mice do not report buttons in move events during capture.
       current.buttons ||= last.buttons
       pressed.current = current
     }
     pointer.move(at(current.buttons), box)
   }
-  /** 칸 자신이 초점을 가졌을 때만 가로챈다(안의 "다시 열기" 단추는 그대로 눌린다). 조작할 수 없으면 Pitter의 키다. */
+  /** Intercepts only when the pane itself has focus (the "Reopen" button inside still works). Without control, keys belong to Pitter. */
   const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!captures || e.target !== e.currentTarget) return
     e.preventDefault()
@@ -150,7 +150,7 @@ export function ScreenPane({
     else keys.up(e)
   }
 
-  // ── 배치 ──
+  // ── Layout ──
   const fit = stageSize ? containRect(stageSize, size ?? DEFAULT_SCREEN) : undefined
 
   return (
@@ -185,7 +185,7 @@ export function ScreenPane({
             <button
               key={id}
               disabled={!control}
-              // 누르는 동안에도 초점을 화면에 둔다.
+              // Keeps focus on the screen even during a press.
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 keys.press(codes, id === 'hangul')
@@ -246,7 +246,7 @@ export function ScreenPane({
           onPointerUp={onPointer}
           onPointerCancel={release}
           onLostPointerCapture={(e) => {
-            // macOS에서 마지막 이동과 pointerup보다 캡처 해제가 먼저 올 수 있다.
+            // On macOS, capture loss can arrive before the last move and pointerup.
             if (pressed.current?.id !== e.pointerId) return
             clearTimeout(captureTimeout.current)
             captureTimeout.current = setTimeout(release, 100)
@@ -261,7 +261,7 @@ export function ScreenPane({
             userSelect: 'none',
             WebkitUserSelect: 'none',
             WebkitTouchCallout: 'none',
-            // 영상에 그 컴퓨터의 커서가 들어 있다.
+            // The video already contains that computer's cursor.
             cursor: control ? 'none' : 'default',
           }}
         />

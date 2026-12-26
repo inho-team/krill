@@ -5,7 +5,7 @@ import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 import { ModelBrowser, size } from './ModelBrowser.js'
 
-/** 받아쓰기 준비. 기기 orca의 설정을 바꾸고 큰 파일을 받는 일이라 사용자가 고른 때만 한다. */
+/** Sets up dictation. It changes the device's orca settings and downloads a large file, so it runs only when the user chooses to. */
 export function VoiceSetup({
   speech,
   hostId,
@@ -68,7 +68,7 @@ export function VoiceModels({
         const next = await speech.setup(hostId, lang)
         if (live) onChange(next)
       } catch {
-        // 잠깐 끊겨도 다음 번에 다시 읽는다.
+        // A brief disconnect is fine; it reads again next time.
       }
       if (live) timer = setTimeout(poll, 1500)
     }
@@ -98,7 +98,7 @@ export function VoiceModels({
       }
       await speech.download(hostId, m.id)
       const s = await speech.setup(hostId, lang)
-      // 목록이 아직 시작을 반영하지 않았어도 진행을 계속 읽게 한다.
+      // Keeps reading progress even if the list does not reflect the start yet.
       return {
         ...s,
         models: s.models.map((x) => (x.id === m.id && x.state === 'none' ? { ...x, state: 'downloading' } : x)),
@@ -114,7 +114,7 @@ export function VoiceModels({
         configureKey={configureKey}
       />
     )
-  // 받지 않은 클라우드 모델은 열쇠가 있어야 해서 여기서 켤 수 없다.
+  // A cloud model that was not downloaded needs a key, so it cannot be turned on here.
   const models = setup.models
     .filter((m) => m.where === 'device' || m.state === 'ready')
     .sort((a, b) => Number(b.recommended) - Number(a.recommended))

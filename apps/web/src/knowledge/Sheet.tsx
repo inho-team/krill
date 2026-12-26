@@ -3,7 +3,7 @@ import { DialogFrame, ghostBtn, primaryBtn } from '../team/DialogFrame.js'
 import { useI18n } from '../i18n/index.js'
 import { useReturnFocus } from './use-focus.js'
 
-/** 지식 창 위에 뜨는 작은 창. 첫 입력칸(없으면 취소)에 초점을 둔다. */
+/** A small sheet above the knowledge window. Focuses the first input (or Cancel without one). */
 export function Sheet(p: { title: string; onClose(): void; footer: ReactNode; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null)
   useReturnFocus(root)

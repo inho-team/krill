@@ -32,7 +32,7 @@ export function usePanelState(owner: object, selected: WorktreeRef | undefined) 
     try {
       localStorage.setItem(key, JSON.stringify(next))
     } catch {
-      /* 저장이 막혀도 현재 창에서는 동작한다. */
+      /* Works in the current window even when saving is blocked. */
     }
   }
   return { rightTab, pick, collapsed, fold }

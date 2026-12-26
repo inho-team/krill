@@ -7,7 +7,7 @@ import '../browser.css'
 import { accessLines, needsLogin } from './access.js'
 import { ExtensionIcon } from './ExtensionButtons.js'
 
-/** 확장을 더하거나, 권한을 더 주거나, 웹 스토어에서 지울 때 묻는다. main이 답을 기다린다. */
+/** Asks when adding an extension, granting it more permissions, or removing it from the web store. main waits for the answer. */
 export function ExtensionPrompts({ api }: { api: ExtensionBridge | undefined }) {
   const [all, setAll] = useState<ExtensionPrompt[]>([])
   useEffect(

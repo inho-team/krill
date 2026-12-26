@@ -13,24 +13,24 @@ import type { KnowledgeClient } from './knowledge.js'
 const MINUTE = 60_000
 const fail = (code: 'not_found' | 'conflict' | 'bad_request', message: string) => new ApiFailure({ code, message })
 
-const DEPLOY = `# 배포 절차
+const DEPLOY = `# Deployment steps
 
-[운영 안내](https://example.com/ops)를 먼저 읽는다. <script>window.__kn = 1</script>
+Read the [operations guide](https://example.com/ops) first. <script>window.__kn = 1</script>
 
-![구성도](https://example.com/diagram.png)
+![Diagram](https://example.com/diagram.png)
 
-## 순서
+## Order
 
-1. 스테이징에 올리고 30분 동안 지켜본다.
-2. 문제가 없으면 운영에 올린다.
-3. 되돌릴 때는 \`deploy rollback\`으로 **바로 앞 판**을 다시 올린다.
+1. Deploy to staging and watch it for 30 minutes.
+2. If nothing is wrong, deploy to production.
+3. To roll back, redeploy **the previous version** with \`deploy rollback\`.
 
-## 시각
+## Hours
 
-| 요일 | 시각 | 담당 |
+| Day | Hours | Owner |
 | --- | --- | --- |
-| 월–목 | 10:00–16:00 | 당번 |
-| 금 | 배포하지 않음 | – |
+| Mon–Thu | 10:00–16:00 | On call |
+| Fri | No deployments | – |
 
 \`\`\`sh
 deploy push --env staging
@@ -44,12 +44,12 @@ const PDF = Array.from(
     `<!-- 쪽 ${i + 1} -->\n${
       i === 3
         ? '연결 풀의 크기는 기본 10이다. 요청이 몰리면 풀을 키우기 전에\n느린 질의를 먼저 찾는다.'
-        : `데이터베이스 연결을 다루는 방법 ${i + 1}. 연결을 여는 데에는 시간이 든다.\n그래서 미리 열어 둔 연결을 나누어 쓴다.`
-    }\n${'연결 하나를 오래 붙잡으면 다른 요청이 기다린다. '.repeat(12)}\n\n`,
+        : `How to handle database connections ${i + 1}. Opening a connection takes time.\nSo connections opened in advance are shared.`
+    }\n${'Holding one connection for a long time makes other requests wait. '.repeat(12)}\n\n`,
 ).join('')
-const CSV = '<!-- 행 2 -->\n용어: SLA\n뜻: 서비스 수준 약속\n\n<!-- 행 3 -->\n용어: RTO\n뜻: 목표 복구 시간\n'
+const CSV = '<!-- 행 2 -->\nTerm: SLA\nMeaning: service level agreement\n\n<!-- 행 3 -->\nTerm: RTO\nMeaning: recovery time objective\n'
 
-/** 가짜 지식 기능. 답은 잠시 뒤에 나온다. */
+/** A fake knowledge feature. Answers appear after a short delay. */
 export function createMockKnowledge(
   emit: (m: ServerMessage) => void,
   fileName: (id: string) => string | undefined = () => undefined,
@@ -60,11 +60,11 @@ export function createMockKnowledge(
   let revision = 0
   const id = (name: string) => `mock${name}`.padEnd(16, '0').slice(0, 16)
   const newId = () => id(`new${++seq}`)
-  let dir = '/Volumes/자료/Pitter Knowledge'
+  let dir = '/Volumes/Data/Pitter Knowledge'
   let topics: KnowledgeTopic[] = [
-    { id: id('dev'), name: '서버 운영', kind: 'dev', ai: true, createdAt: now - 9 * MINUTE },
+    { id: id('dev'), name: 'Server operations', kind: 'dev', ai: true, createdAt: now - 9 * MINUTE },
     { id: id('work'), name: '결제 업무', kind: 'work', ai: false, createdAt: now - 8 * MINUTE },
-    { id: id('study'), name: '통계 공부', kind: 'study', ai: true, createdAt: now - 7 * MINUTE },
+    { id: id('study'), name: 'Statistics study', kind: 'study', ai: true, createdAt: now - 7 * MINUTE },
   ]
   const base = { topicId: id('dev'), ai: true, status: 'ready' as const }
   let sources: KnowledgeSource[] = [
@@ -72,7 +72,7 @@ export function createMockKnowledge(
       ...base,
       id: id('deploy'),
       kind: 'text',
-      title: '배포 절차.md',
+      title: 'Deployment steps.md',
       addedAt: now - 6 * MINUTE,
       original: 'original.md',
     },
@@ -80,7 +80,7 @@ export function createMockKnowledge(
       ...base,
       id: id('pool'),
       kind: 'pdf',
-      title: '연결 풀 안내.pdf',
+      title: 'Connection pool guide.pdf',
       addedAt: now - 5 * MINUTE,
       original: 'original.pdf',
     },
@@ -88,7 +88,7 @@ export function createMockKnowledge(
       ...base,
       id: id('terms'),
       kind: 'csv',
-      title: '용어.csv',
+      title: 'Terms.csv',
       addedAt: now - 5 * MINUTE,
       original: 'original.csv',
       ai: false,
@@ -97,7 +97,7 @@ export function createMockKnowledge(
       ...base,
       id: id('scan'),
       kind: 'pdf',
-      title: '스캔한 회의록.pdf',
+      title: 'Scanned minutes.pdf',
       addedAt: now - 4 * MINUTE,
       original: 'original.pdf',
       status: 'unreadable',
@@ -117,7 +117,7 @@ export function createMockKnowledge(
       topicId: id('work'),
       id: id('refund'),
       kind: 'text',
-      title: '환불 규정',
+      title: 'Refund policy',
       addedAt: now - 3 * MINUTE,
       original: 'original.txt',
     },
@@ -126,7 +126,7 @@ export function createMockKnowledge(
     [id('deploy'), DEPLOY],
     [id('pool'), PDF],
     [id('terms'), CSV],
-    [id('refund'), '환불은 받은 날부터 7일 안에 신청한다. 담당자가 이틀 안에 답한다.'],
+    [id('refund'), 'Request a refund within 7 days of receipt. The person in charge replies within two days.'],
   ])
   const spot = (source: string, quote: string, page?: number): KnowledgeSpot => {
     const start = texts.get(source)!.indexOf(quote)
@@ -137,29 +137,29 @@ export function createMockKnowledge(
     id: id('answer'),
     topicId: id('dev'),
     threadId: id('answer'),
-    question: '금요일에도 배포해도 돼? 문제가 생기면 어떻게 되돌려?',
+    question: 'Can I deploy on Friday too? How do I roll back if something goes wrong?',
     status: 'done',
     sentences: [
       {
-        text: '급한 장애가 아니면 금요일에는 배포하지 않아요.',
+        text: 'Do not deploy on Fridays unless there is an urgent outage.',
         quotes: [quote(id('deploy'), '금요일에는 급한 장애가 아니면 배포하지 않는다.')],
         checked: true,
       },
       {
-        text: '되돌릴 때는 `deploy rollback`으로 바로 앞 판을 다시 올려요. <img src=x onerror=alert(1)>',
+        text: 'To roll back, redeploy the previous version with `deploy rollback`. <img src=x onerror=alert(1)>',
         quotes: [
-          quote(id('deploy'), '`deploy rollback`으로 **바로 앞 판**을 다시 올린다.'),
+          quote(id('deploy'), 'redeploy **the previous version** with `deploy rollback`.'),
           quote(id('pool'), '연결 풀의 크기는 기본 10이다.', 4),
         ],
         checked: true,
       },
       {
-        text: '되돌리는 데에는 보통 5분이 걸려요.',
-        quotes: [{ text: '되돌리기는 5분 안에 끝난다.' }],
+        text: 'Rolling back usually takes 5 minutes.',
+        quotes: [{ text: 'A rollback finishes within 5 minutes.' }],
         checked: false,
       },
     ],
-    missing: '되돌린 뒤 누구에게 알리는지는 자료에 없어요.',
+    missing: 'The sources do not say whom to notify after a rollback.',
     notFound: false,
     sent: [id('deploy'), id('pool')],
     createdAt: now - 2 * MINUTE,
@@ -179,12 +179,12 @@ export function createMockKnowledge(
   })
   const topicOf = (at: string) => {
     const topic = topics.find((t) => t.id === at)
-    if (!topic) throw fail('not_found', '없는 주제다.')
+    if (!topic) throw fail('not_found', 'No such topic.')
     return topic
   }
   const sourceOf = (topic: string, at: string) => {
     const source = sources.find((s) => s.id === at && s.topicId === topic)
-    if (!source) throw fail('not_found', '없는 자료다.')
+    if (!source) throw fail('not_found', 'No such source.')
     return source
   }
   const putAnswer = (a: KnowledgeAnswer) => {
@@ -217,7 +217,7 @@ export function createMockKnowledge(
       dir,
     }),
     createTopic: async (q) => {
-      if (topics.some((t) => t.name === q.name)) throw fail('conflict', '같은 이름의 주제가 있다.')
+      if (topics.some((t) => t.name === q.name)) throw fail('conflict', 'A topic with the same name exists.')
       const topic = { ...q, id: newId(), ai: knowledgeStartsWithAi(q.kind), createdAt: Date.now() }
       topics = [...topics, topic]
       changed()
@@ -242,10 +242,10 @@ export function createMockKnowledge(
     source: async (topic, at) => sourceOf(topic, at),
     add: async (topic, q) => {
       topicOf(topic)
-      const text = q.kind === 'paste' ? q.text : '파일에서 꺼낸 글이다. 읽기가 끝나면 물어볼 수 있다.'
+      const text = q.kind === 'paste' ? q.text : 'Text extracted from the file. You can ask about it once reading finishes.'
       const same = sources.find((s) => s.topicId === topic && q.kind === 'paste' && texts.get(s.id) === text)
       if (same) return { source: same, duplicate: true }
-      const name = q.kind === 'file' ? (fileName(q.file) ?? '파일.txt') : ''
+      const name = q.kind === 'file' ? (fileName(q.file) ?? 'file.txt') : ''
       const ext = /\.(pdf|csv)$/i.exec(name)?.[1]?.toLowerCase()
       const source: KnowledgeSource = {
         id: newId(),
@@ -316,7 +316,7 @@ export function createMockKnowledge(
       }),
     ask: async (q) => {
       topicOf(q.topicId)
-      if (answers.some((a) => a.status === 'running')) throw fail('conflict', '앞의 질문에 답하는 중이다.')
+      if (answers.some((a) => a.status === 'running')) throw fail('conflict', 'Still answering the previous question.')
       const at = newId()
       const answer = putAnswer({
         id: at,
@@ -338,12 +338,12 @@ export function createMockKnowledge(
     answers: async (topic) => answers.filter((a) => a.topicId === topicOf(topic).id),
     cancel: async (at) => {
       const answer = answers.find((a) => a.id === at)
-      if (!answer) throw fail('not_found', '없는 질문이다.')
+      if (!answer) throw fail('not_found', 'No such question.')
       return answer.status === 'running' ? putAnswer({ ...answer, status: 'canceled', endedAt: Date.now() }) : answer
     },
     reindex: async () => changed(),
     moveFolder: async (next) => {
-      if (!next.startsWith('/')) throw fail('bad_request', '있는 폴더의 전체 경로가 아니다.')
+      if (!next.startsWith('/')) throw fail('bad_request', 'Not the full path of an existing folder.')
       dir = next
       changed()
     },
