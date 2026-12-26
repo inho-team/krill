@@ -28,7 +28,7 @@ import { EndTerminalGuard } from './terminal/EndTerminalGuard.js'
 import { UnsavedGuard } from './git/UnsavedGuard.js'
 import { MobileApp } from './mobile/MobileApp.js'
 import { ConnectionsRoot } from './connections/ConnectionAsks.js'
-import { KnowledgeRoot } from './knowledge/KnowledgeWindow.js'
+import { MobileView } from './mobile/MobileView.js'
 import { LogPane } from './logs/LogPane.js'
 import { FilesPane } from './files/FilesPane.js'
 import { RemoteFileView } from './files/RemoteFileView.js'
@@ -141,7 +141,6 @@ function Ready(props: { store: PitterStore; who: WhoAmI; lang: Lang; onLang(l: L
       <LinkProvider store={props.store}>
         <Shell {...props} />
         {/* 창을 좁혀 모바일 화면으로 바뀌어도 닫히지 않게 화면 밖에 둔다. */}
-        <KnowledgeRoot client={props.store.client} />
         <ConnectionsRoot store={props.store} />
       </LinkProvider>
       <UnsavedGuard store={props.store} />
@@ -190,6 +189,7 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
       if (tab.kind === 'log') return <LogPane store={store} tab={tab} active={active} />
       if (tab.kind === 'files') return <FilesPane store={store} tab={tab} />
       if (tab.kind === 'remote-file') return <RemoteFileView store={store} tab={tab} />
+      if (tab.kind === 'view') return <MobileView store={store} tab={tab} active={active} />
       if (tab.kind === 'scene') return <ScenePane store={store} tab={tab} active={active} />
       if (tab.kind === 'screen') return <ScreenPane store={store} tab={tab} active={active} mobile {...screenDeps} />
       if (tab.kind === 'browser') return <BrowserPane store={store} tab={tab} active={active} />
@@ -245,7 +245,7 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
           <BrowserPane store={store} tab={tab} active={active} focused={focused} />
         ) : tab.kind === 'space' ? (
           <SpacePane store={store} tab={tab} active={active} />
-        ) : (
+        ) : tab.kind === 'view' ? null : ( // 작업 화면은 App이 그린다.
           <SplitView
             tab={tab}
             onSelect={(pane) => store.showPane(tab.id, pane)}

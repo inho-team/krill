@@ -56,3 +56,29 @@ test('일반 폴더를 트리에 표시한다', async () => {
   const tree = await treeOf({ listRepos: async () => [repo('folder', { folderOnly: true })] })
   expect(tree[0]?.folderOnly).toBe(true)
 })
+
+test('orca에서 숨긴 저장소를 알고, 바뀔 때만 알린다', async () => {
+  let hidden = true
+  const fake = fakeOrca({
+    listTerminals: async () => [],
+    listRepos: async () => [repo('a'), repo('b', { hidden })],
+  })
+  const store = openStore(mkdtempSync(join(tmpdir(), 'pitter-tree-')))
+  const hosts = new HostsService(store, fake.deps, () => undefined, 60_000)
+  onTestFinished(() => {
+    hosts.stop()
+    store.close()
+  })
+  const { id } = await hosts.addFromCode('m', 'code')
+  const told = vi.fn()
+  hosts.on('hidden', told)
+  expect(hosts.isHidden(id, 'b::/p/b')).toBe(false)
+  await hosts.tree(id)
+  await hosts.tree(id)
+  expect(told.mock.calls).toEqual([[id]])
+  expect([hosts.isHidden(id, 'b::/p/b'), hosts.isHidden(id, 'a::/p/a')]).toEqual([true, false])
+  hidden = false
+  await hosts.tree(id)
+  expect(told).toHaveBeenCalledTimes(2)
+  expect(hosts.isHidden(id, 'b::/p/b')).toBe(false)
+})

@@ -153,6 +153,8 @@ export type AgentSummary = {
   terminalId?: string
   /** 맡은 일을 마쳐 쉬는 중이다(터미널 에이전트만). */
   done?: true
+  /** orca에서 숨긴 저장소의 세션이다. 목록과 개수에서 빼고, 이미 연 탭에는 그대로 쓴다. */
+  hidden?: true
   updatedAt: number
 }
 

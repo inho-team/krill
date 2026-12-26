@@ -105,6 +105,7 @@ export class WorkFloor {
     const live = new Set<string>()
     for (const h of this.opts.watcher.hosts())
       for (const s of this.opts.watcher.list(h)) {
+        if (s.hidden) continue
         live.add(keyOf(s))
         this.note(s)
       }
