@@ -7,7 +7,7 @@
 1. Start the page yourself (for example the dev server) and check it after you made or changed a screen. Keep the path in the `결과:` line. You need it in step 4.
 2. Fix the `오류` groups first. Search the source for the text and the class names in the selector. One group is one cause: `외 11곳` means 11 more elements with the same problem, so fix the shared style, not each element.
 3. Take colors from `DESIGN.md` or from the variables that the project already has. Do not invent a new color to reach the number. If no existing color works, ask the user.
-4. Check again with the same options and `--against`. You are done when your groups are under `해결` and there is no `새로 오류`.
+4. Check again with the same options, `--against` and a new `--out` folder. You are done when each `오류` that your task covers is gone and there is no `새로 오류`. A `참고` may stay under `남음`.
 
 ```bash
 pitter design check http://localhost:5173/settings
@@ -17,15 +17,16 @@ pitter design check http://localhost:5173/settings --wait-for "text=저장"
 pitter design check --space sp_abc-1 --page p1
 ```
 
-After the fix, add `--against <the check.json from step 1>`:
+After the fix, compare with the `check.json` from step 1:
 
 ```text
-$ pitter design check http://localhost:5173/settings --against /tmp/settings-before/check.json
-해결 1 · 남음 1 · 새로 생김 0
-오류 1 · 경고 0 · 참고 0 · 판정 못 함 0
+$ pitter design check http://localhost:5173/settings --out /tmp/settings-after --against /tmp/settings-before/check.json
+해결 2 · 남음 1 · 새로 생김 0
+오류 0 · 경고 0 · 참고 1 · 판정 못 함 0
 ```
 
-- The address, sizes, rules and `DESIGN.md` colors must be the same as before. Otherwise the command ends with exit code 2 and names the difference. Use a different `--out` folder for the second check, or the first result is overwritten.
+- The address, sizes, rules and `DESIGN.md` colors must be the same as before. Otherwise the command ends with exit code 2 and names the difference. With the same `--out` folder, the second check overwrites the first result.
+- The first line counts all levels. One fix can solve an `오류` and a `참고` together, such as a color that was too light and not in `DESIGN.md`.
 - `남음(12→3곳)` means that only a part of the group is fixed.
 - When you change the structure of the page, the selectors change. The same problem can then appear once as `해결` and once as `새로`. Compare the text and the value before you say that it is fixed.
 
@@ -40,6 +41,8 @@ $ pitter design check http://localhost:5173/settings --against /tmp/settings-bef
 ## Check a state, not only the page
 
 An address opens in a new space without any login, in its first state. Open dialogs, error messages, empty lists and pages behind a login need your own space. Read `pitter skills get pitter-browser`, bring the page to that state with a script, and then check it with `--space` and `--page`. The window size is put back afterwards. Bring the page to the same state again before the second check.
+
+You open the state at 1280x800, and the check then changes the size of that page. Some apps show another layout on a narrow window and close what was open. Look at the picture of each size: if the dialog is gone, that size was not checked in this state. Report it, and use `--size 1440x900` alone for this state.
 
 `! 다른 주소가 열렸다` means that the page moved, often to a login screen. Then you did not check the page that you wanted.
 
