@@ -1,4 +1,5 @@
-docs/references/*/
+# No trailing slash: a symlink to a clone would expose a home directory path.
+docs/references/*
 .playwright-mcp/
 .superpowers/
 spikes/b0-orca/node_modules/
