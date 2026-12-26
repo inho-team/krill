@@ -143,7 +143,7 @@ for (const width of [390, 820, 1440])
     await page.getByRole('button', { name: 'Commit', exact: true }).click()
 
     await bar.getByRole('button', { name: 'Push and create PR' }).click()
-    await expect(page.getByText('example/krill')).toBeVisible()
+    await expect(page.getByText('example/pitter')).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('docs: release notes')
     await shot('create')
     await page.getByRole('button', { name: 'Push and create PR' }).last().click()

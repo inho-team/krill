@@ -64,7 +64,7 @@ function fakeStream(handlers: DeviceHandlers): DeviceConnection {
     ctx.fillRect(0, 0, W, H)
     ctx.fillStyle = '#E8B86B'
     ctx.font = '600 28px system-ui'
-    ctx.fillText('krill mock', 32, 120)
+    ctx.fillText('pitter mock', 32, 120)
     ctx.font = '20px system-ui'
     ctx.fillText(`frame ${++frame}`, 32, 160)
     if (touch) {

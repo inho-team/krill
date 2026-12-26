@@ -161,6 +161,17 @@ U1 (`pitter design check` and the `pitter-design` skill) was made in `feat/desig
 | A way to measure states that open only at phone width | An agent cannot set the page size of a space |
 | Designing U2 (result screen inside Pitter) | Start after merging, running the command once in the installed app, and the user trying it |
 
+### Every feature as a command
+
+The parity table (P0) and `pitter capture` (P1) were added in #280. See the [results](../../analysis/56-cli-parity-capture.md) for what was checked and the limits.
+
+| Remaining | Known |
+| --- | --- |
+| Check that the front app stays in front while the installed app takes several captures | The built app made no call that raises a window |
+| P2 tickets, worktrees, sessions | 20 calls without a command. Splitting the help text and the confirm value for deletes belong here |
+| P3 teams, bots, workflows, channels; P4 Git, files, review, logs; P5 the rest | 22, 34 and 134 calls. Split P5 again before starting it |
+| "Idle" and "Default" labels in the Bots panel | Nearly unreadable in the default skin. Found while reviewing captures, not fixed |
+
 ### Keychain protection
 
 Another program of the same user could run code under Pitter's name and read Pitter's keychain items. This was blocked as follows.

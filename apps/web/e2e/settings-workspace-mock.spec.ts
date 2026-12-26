@@ -137,7 +137,7 @@ test('워크스페이스 훅의 명령을 확인한 뒤 저장하고 생성할 �
   await form.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await d.screenshot({ path: 'test-results/settings-ko-hooks.png' })
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'krill에 새 워크트리' }).click()
+  await page.getByRole('button', { name: 'pitter에 새 워크트리' }).click()
   const create = page.getByRole('button', { name: '만들기', exact: true })
   await page.getByLabel('이름', { exact: true }).fill('hook-check')
   await expect(page.getByText('준비 명령 · 매번 묻기')).toBeVisible()

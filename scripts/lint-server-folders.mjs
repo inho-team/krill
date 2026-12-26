@@ -22,13 +22,27 @@ const ALLOWED = {
   knowledge: [],
   scenes: ['browser'],
   design: ['browser'],
+  capture: ['browser'],
   teams: [],
   workflows: ['teams'],
   tasks: ['hosts', 'callers', 'agents'],
   channels: ['hosts', 'callers', 'tasks', 'workflows'],
   schedule: ['hosts'],
   remote: [],
-  cli: ['hosts', 'callers', 'browser', 'computer', 'video', 'scenes', 'design', 'teams', 'tasks', 'channels', 'remote'],
+  cli: [
+    'hosts',
+    'callers',
+    'browser',
+    'computer',
+    'video',
+    'scenes',
+    'design',
+    'capture',
+    'teams',
+    'tasks',
+    'channels',
+    'remote',
+  ],
 }
 /** Where everything is wired together. Other folders do not use these two. */
 const TOP = ['app', 'index.ts']

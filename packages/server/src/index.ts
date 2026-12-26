@@ -59,7 +59,7 @@ import { CliRemote, mountCliDeviceRoutes } from './cli/cli-remote.js'
 import { CliTerminals } from './cli/cli-terminals.js'
 import type { Hono } from 'hono'
 import { HostsService } from './hosts/hosts-service.js'
-import { ExternalAccess, mountRemoteRoutes } from './app/external.js'
+import { ExternalAccess, mountRemoteRoutes, type OnRoutes } from './app/external.js'
 import { createApi, mountHostAdminRoutes, sessionTokenApiAuth } from './app/http.js'
 import { sameToken } from './shared/http.js'
 import { realOrcaDeps, type OrcaDeps } from './orca/orca-deps.js'
@@ -76,6 +76,7 @@ import { WorkflowsService } from './workflows/workflows.js'
 import { UsageGate } from './workflows/usage-gate.js'
 import { WorkflowEngine, type TicketEvent } from './workflows/workflow-engine.js'
 import { DesignChecks } from './design/design-check.js'
+import { Captures, type CaptureMenus } from './capture/captures.js'
 import { SceneShots } from './scenes/scene-shot.js'
 import { SceneService } from './scenes/scenes.js'
 import {
@@ -186,6 +187,10 @@ export type PitterServerOptions = {
   knowledge?: KnowledgeFiles
   /** Runs the video engine (for tests). */
   videoSpawn?: EngineSpawn
+  /** Reads the desktop menus as text. Only the desktop app provides it. */
+  menus?: CaptureMenus
+  /** Reports the assembled routes (for tests) to compare with the command table. */
+  onRoutes?: OnRoutes
 }
 
 export type PitterServer = {
@@ -685,6 +690,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     tailscale: createTailscale(tailscaleExec),
     createWs: (authorize, allowedOrigins) => createWsHandler({ ...wsDeps, authorize, allowedOrigins }),
     port: opts.externalPort ?? 47801,
+    ...(opts.onRoutes ? { onRoutes: opts.onRoutes } : {}),
     ...(opts.webRoot ? { webRoot: opts.webRoot } : {}),
     log,
   })
@@ -755,6 +761,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     video,
     scenes: { service: scenes, shots: new SceneShots(scenes, browserAgents) },
     design: new DesignChecks(browserAgents),
+    capture: new Captures(browserAgents, { webRoot: opts.webRoot, menus: opts.menus }),
     tools: { service: botTools, botOf },
   }
   app.route(
@@ -792,6 +799,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     mountCloudflareRoutes(a, cloudflare)
   }
   mountAdmin(app)
+  opts.onRoutes?.('local', app.routes)
   external.setAdmin(mountAdmin, cloudflare)
   if (opts.webRoot) {
     app.use('/*', serveStatic({ root: opts.webRoot }))

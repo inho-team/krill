@@ -382,7 +382,7 @@ test('기준 브랜치와 폴더 및 심볼릭 링크를 프로젝트별로 저�
   await d.getByText('기기 설정 사용', { exact: true }).click()
   await expect(folder).toHaveValue('')
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'krill에 새 워크트리' }).click()
+  await page.getByRole('button', { name: 'pitter에 새 워크트리' }).click()
   await expect(page.getByRole('textbox', { name: '기준 브랜치' })).toHaveValue('feat/desktop-tabs')
 })
 

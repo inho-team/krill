@@ -5,7 +5,7 @@ const GB = 1024 ** 3
 const worktree = (worktreeId: string, name: string, memory: number, cpu: number) => ({
   worktreeId,
   name,
-  repo: 'krill',
+  repo: 'pitter',
   memory: memory * GB,
   cpu,
   terminals: 1,
@@ -31,7 +31,7 @@ export function mockMachine(): PitterClient['machine'] {
         pid: 4188,
         process: 'node',
         kind: 'workspace',
-        owner: { worktreeId: 'k-2', name: 'feat/krill-desktop-workspace' },
+        owner: { worktreeId: 'k-2', name: 'feat/pitter-desktop-workspace' },
       },
       { id: 'p3', port: 5432, url: 'http://localhost:5432', process: 'postgres', kind: 'container' },
     ],
