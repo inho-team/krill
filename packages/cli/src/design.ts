@@ -289,7 +289,8 @@ async function check(argv: string[], io: Io): Promise<0 | 1 | 2 | 3> {
       return 2
     }
     if (!(e instanceof CliError)) throw e
-    failed(e.code ?? 'failed', e.message)
+    // 안내문은 코드로 할 일을 찾는다.
+    failed(e.code ?? 'failed', e.code && !asJson ? `${e.message} (${e.code})` : e.message)
     return isWaiting(e.code) ? 3 : 1
   }
   const { report, against, dir, shots } = done

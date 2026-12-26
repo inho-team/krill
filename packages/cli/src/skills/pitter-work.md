@@ -45,7 +45,7 @@ Every line that you change needs evidence from a run. A change that "might help"
 3. Confirm the cause with a run before you fix it: show how the cause makes the symptom. A guard, a retry or a swallowed error is a fix only when that state can happen in normal use.
 4. Make the check fail first. When a cheap test exists, write the regression test and see it fail for the right reason. When it needs heavy setup or fragile mocks, use a script or the reproduction command.
 5. Make the smallest fix that the evidence allows. Look for the same defect in other places. If the fix leaves your scope, tell the one who gave you the work.
-6. Reproduce again in the same environment. The first reproduction must pass now. Unit tests alone do not show that the bug is gone.
+6. Reproduce again in the same environment. The first reproduction must pass now. Unit tests alone do not show that the bug is gone. If you changed a web screen, check it with `pitter skills get pitter-design`.
 7. Keep the order: commit the failing test before the fix when the repository allows it. Otherwise make one commit and put the failing output in the report.
 
 When two fixes with the same premise have failed, do not write a third. Write the premise in one sentence and first make the observation that would differ if it were wrong.
@@ -59,7 +59,7 @@ Report: the symptom, the root cause, the fix, and the reproduction output before
 3. When the options differ and a run can decide, build throwaway prototypes in the temporary folder and compare them. A question about product direction or taste goes to the user, through the one who gave you the work.
 4. Decide whether to split: what must end first, which parts are independent, and which files or state they share. One feature has one owner. Parts that share a file or state run one after another.
 5. Remove what is not needed first. Then build in small units, and make the check of one unit pass before you start the next.
-6. Use the feature in the real screen, command or API. Check the normal path, the limits and the failure path.
+6. Use the feature in the real screen, command or API. Check the normal path, the limits and the failure path. If you changed a web screen, check it with `pitter skills get pitter-design`.
 7. Look for what the change could break elsewhere. Go beyond a search for callers: stored formats, API answers, settings and the time at which things run. Prove by a run the one fact that makes the change safe.
 
 Report: what you built, the design that you chose and why, the evidence of the real behavior, and the decisions that remain.

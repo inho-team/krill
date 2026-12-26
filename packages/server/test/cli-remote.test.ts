@@ -16,15 +16,18 @@ const OFF = ['serve', '--https=47844', 'off']
 function bundle() {
   const dir = mkdtempSync(join(tmpdir(), 'krill 묶음-'))
   mkdirSync(join(dir, 'skills'))
-  for (const s of ['pitter-tickets', 'pitter-browser']) mkdirSync(join(dir, 'stubs', s), { recursive: true })
+  for (const s of ['pitter-tickets', 'pitter-browser', 'pitter-design'])
+    mkdirSync(join(dir, 'stubs', s), { recursive: true })
   for (const [f, s] of Object.entries({
     'pitter.mjs': '// 명령',
     'pitter.mjs.map': '{}',
     krill: '#!/bin/sh',
     'skills/pitter-tickets.md': '# 본문',
     'skills/pitter-browser.md': '# 브라우저',
+    'skills/pitter-design.md': '# UI 검사',
     'stubs/pitter-tickets/SKILL.md': '안내',
     'stubs/pitter-browser/SKILL.md': '안내',
+    'stubs/pitter-design/SKILL.md': '안내',
     'install.sh': "url='__PITTER_URL__'",
     'install.ps1': "$url = '__PITTER_URL__'",
   }))
