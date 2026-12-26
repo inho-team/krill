@@ -1,4 +1,4 @@
-// 시험은 임시 폴더에 만든 자료만 읽는다. 실제 브라우저와 키체인은 건드리지 않는다.
+// The tests read only data made in a temporary folder. They do not touch real browsers or the keychain.
 import { spawnSync } from 'node:child_process'
 import { createCipheriv, createHash } from 'node:crypto'
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -53,7 +53,11 @@ function chrome(schema = 24) {
     JSON.stringify({
       profile: {
         last_used: 'Profile 1',
-        info_cache: { Default: { name: '나' }, 'Profile 1': { name: '일', user_name: 'me@x.example' }, '../밖': {} },
+        info_cache: {
+          Default: { name: 'Me' },
+          'Profile 1': { name: 'Work', user_name: 'me@x.example' },
+          '../outside': {},
+        },
       },
     }),
   )
@@ -82,14 +86,14 @@ function chrome(schema = 24) {
   return { d, seal, row }
 }
 
-test('크롬에서 쿠키를 풀어 고른 프로필에 넣는다', async () => {
+test('decrypts Chrome cookies and puts them in the chosen profile', async () => {
   const { d, seal, row } = chrome()
   row('.github.com', 'who', seal('.github.com', '나'))
   row('app.example.com', 'sid', seal('app.example.com', 'abc'))
   row('.github.com', 'old', seal('.github.com', 'x'), { at: 1000 })
   row('.google.com', 'AEC', seal('.google.com', 'x'))
   row('.github.com', 'chips', seal('.github.com', 'x'), { part: 'https://top.example' })
-  // 다른 호스트의 해시가 붙은 것은 다른 키로 푼 것과 같다.
+  // One with the hash of another host is the same as one decrypted with the wrong key.
   row('.linear.app', 'wrong', seal('.other.app', 'x'))
   row('.linear.app', 'bound', seal('.linear.app', 'x', 'v20'))
   d.close()
@@ -99,12 +103,12 @@ test('크롬에서 쿠키를 풀어 고른 프로필에 넣는다', async () => 
       id: 'chrome',
       name: 'Google Chrome',
       profiles: [
-        { id: 'Profile 1', name: '일', account: 'me@x.example' },
-        { id: 'Default', name: '나' },
+        { id: 'Profile 1', name: 'Work', account: 'me@x.example' },
+        { id: 'Default', name: 'Me' },
       ],
     },
   ])
-  // 사이트를 고르는 동안에는 키체인을 열지 않는다.
+  // The keychain is not opened while the sites are being chosen.
   expect(await t.importer.sites('chrome', 'Profile 1')).toEqual({
     sites: [
       { site: 'linear.app', cookies: 2 },
@@ -113,31 +117,31 @@ test('크롬에서 쿠키를 풀어 고른 프로필에 넣는다', async () => 
     ],
   })
   expect(t.secret).not.toHaveBeenCalled()
-  const work = t.browser.createProfile('일').id
+  const work = t.browser.createProfile('Work').id
   const base = { source: 'chrome', profile: 'Profile 1', into: work, history: false }
   expect(await t.importer.run({ ...base, cookies: true })).toEqual({ cookies: { imported: 2, skipped: 2, locked: 2 } })
   expect(t.secret).toHaveBeenCalledWith('Chrome Safe Storage', 'Chrome')
   expect(t.fake.calls.at(-1)).toBe(`add cookies .github.com who=나, app.example.com sid=abc in ${work}`)
   await t.importer.run({ ...base, into: 'default', cookies: true, sites: ['example.com'] })
   expect(t.fake.calls.at(-1)).toBe('add cookies app.example.com sid=abc in default')
-  // 임시 복사본을 남기지 않는다.
+  // No temporary copy is left behind.
   expect(readdirSync(tmpdir()).filter((f) => f.startsWith('pitter-import-') && !f.includes('-test-'))).toEqual([])
 })
 
-test('옛 크롬 형식에는 해시가 없고, 키를 받지 못하면 까닭을 준다', async () => {
+test('the old Chrome format has no hash, and the reason is given when the key cannot be had', async () => {
   const { d, seal, row } = chrome(20)
-  row('a.example', 'k', seal('a.example', '값'))
+  row('a.example', 'k', seal('a.example', 'value'))
   d.close()
   const t = rig()
   const ask = { source: 'chrome', profile: 'Profile 1', into: 'default', cookies: true, history: false }
   expect(await t.importer.run(ask)).toEqual({ cookies: { imported: 1, skipped: 0, locked: 0 } })
-  const no = rig(vi.fn(async () => Promise.reject(new Error('거절'))))
+  const no = rig(vi.fn(async () => Promise.reject(new Error('refused'))))
   expect(await no.importer.run(ask)).toEqual({ cookies: { failed: 'no_key' } })
   await expect(no.importer.run({ ...ask, profile: 'Profile 9' })).rejects.toMatchObject({ code: 'bad_request' })
   await expect(no.importer.run({ ...ask, into: 'none' })).resolves.toEqual({ cookies: { failed: 'no_key' } })
 })
 
-test('방문 기록은 내 기록과 합친다', async () => {
+test('merges the browsing history with my own', async () => {
   const at = Date.now() - 60_000
   const micros = (ms: number) => `${(ms + 11_644_473_600_000) * 1000}`
   chrome().d.close()
@@ -148,11 +152,11 @@ test('방문 기록은 내 기록과 합친다', async () => {
   const add = d.prepare('INSERT INTO urls VALUES (?, ?, ?, ?, CAST(? AS INTEGER))')
   add.run('https://a.example/', 'A', 5, 0, micros(at))
   add.run('https://me:pw@b.example/', 'B', 1, 0, micros(at + 1000))
-  add.run('chrome://settings/', '설정', 3, 0, micros(at))
+  add.run('chrome://settings/', 'Settings', 3, 0, micros(at))
   add.run('https://hidden.example/', 'H', 3, 1, micros(at))
   d.close()
   const t = rig()
-  t.browser.history.visit('https://a.example/', '내 제목')
+  t.browser.history.visit('https://a.example/', 'My title')
   const done = await t.importer.run({
     source: 'chrome',
     profile: 'Profile 1',
@@ -163,15 +167,15 @@ test('방문 기록은 내 기록과 합친다', async () => {
   expect(done).toEqual({ history: { imported: 1 } })
   const all = t.browser.history.find('', 10)
   expect(all.map((v) => [v.url, v.title, v.count])).toEqual([
-    ['https://a.example/', '내 제목', 5],
+    ['https://a.example/', 'My title', 5],
     ['https://b.example/', 'B', 1],
   ])
   expect(all[1]!.at).toBe(at + 1000)
 })
 
-test('Firefox의 저장한 쿠키와 세션 쿠키를 읽고 컨테이너의 것은 뺀다', async () => {
+test('reads saved cookies and session cookies from Firefox and leaves out those of containers', async () => {
   const base = join(home, 'Library/Application Support/Firefox')
-  put(join(base, 'profiles.ini'), '[Profile0]\nName=기본\nIsRelative=1\nPath=Profiles/ab.default-release\n')
+  put(join(base, 'profiles.ini'), '[Profile0]\nName=Default\nIsRelative=1\nPath=Profiles/ab.default-release\n')
   const dir = join(base, 'Profiles/ab.default-release')
   const d = db(
     join(dir, 'cookies.sqlite'),
@@ -184,7 +188,7 @@ test('Firefox의 저장한 쿠키와 세션 쿠키를 읽고 컨테이너의 것
   add.run('p', '3', '.a.example', '/', LATER, '^partitionKey=%28https%2Cb.example%29')
   d.close()
   const session = Buffer.from(JSON.stringify({ cookies: [{ host: 'a.example', name: 's', value: '4', path: '/' }] }))
-  // 압축하지 않은 글자만 든 LZ4 토막.
+  // An LZ4 block holding only uncompressed text.
   const head = Buffer.from([0xf0, session.length - 15])
   const size = Buffer.alloc(4)
   size.writeUInt32LE(session.length)
@@ -194,7 +198,7 @@ test('Firefox의 저장한 쿠키와 세션 쿠키를 읽고 컨테이너의 것
   )
   const t = rig()
   expect(await t.importer.sources()).toEqual([
-    { id: 'firefox', name: 'Firefox', profiles: [{ id: 'ab.default-release', name: '기본' }] },
+    { id: 'firefox', name: 'Firefox', profiles: [{ id: 'ab.default-release', name: 'Default' }] },
   ])
   const ask = { source: 'firefox', profile: 'ab.default-release', into: 'default', cookies: true, history: true }
   expect(await t.importer.run(ask)).toEqual({
@@ -205,7 +209,7 @@ test('Firefox의 저장한 쿠키와 세션 쿠키를 읽고 컨테이너의 것
   expect(t.secret).not.toHaveBeenCalled()
 })
 
-test('Safari의 쿠키 파일을 읽고, 막히면 권한을 알린다', async () => {
+test('reads the Safari cookie file, and tells about the permission when it is blocked', async () => {
   const strings = ['.s.example', 'who', '/', '나']
   const body = Buffer.concat(strings.map((s) => Buffer.from(`${s}\0`)))
   const c = Buffer.alloc(56 + body.length)
@@ -237,7 +241,7 @@ test('Safari의 쿠키 파일을 읽고, 막히면 권한을 알린다', async (
   expect(await t.importer.sites('safari', 'default')).toEqual({ sites: [], failed: 'no_access' })
 })
 
-test('쿠키 파일은 확장 프로그램과 Playwright의 형식을 읽는다', async () => {
+test('cookie files in the formats of extensions and Playwright are read', async () => {
   const cookies = [
     { domain: 'a.example', name: 'a', value: '1', hostOnly: false, secure: true, sameSite: 'None', expires: -1 },
     { domain: 'a.example', name: '__Host-b', value: '2', path: '/x', secure: true },
@@ -252,15 +256,15 @@ test('쿠키 파일은 확장 프로그램과 Playwright의 형식을 읽는다'
   expect(read.cookies).toMatchObject([
     { domain: '.a.example', name: 'a', sameSite: 'no_restriction' },
     { domain: 'a.example', name: '__Host-b', path: '/', hostOnly: true },
-    // Secure가 아니면 None을 쓸 수 없다.
+    // Without Secure, None cannot be used.
     { domain: 'a.example', name: 'c', sameSite: 'unspecified', hostOnly: true, expirationDate: LATER },
   ])
   const t = rig()
-  expect(await t.importer.file('아님', 'default')).toEqual({ cookies: { failed: 'bad_file' } })
+  expect(await t.importer.file('not it', 'default')).toEqual({ cookies: { failed: 'bad_file' } })
   expect(await t.importer.file('[]', 'default')).toEqual({ cookies: { failed: 'empty' } })
 })
 
-test('형식 조각: LZ4의 겹친 되풀이, profiles.ini, 출처 속성', () => {
+test('format pieces: overlapping repeats in LZ4, profiles.ini, the source attribute', () => {
   const size = Buffer.alloc(4)
   size.writeUInt32LE(12)
   const file = Buffer.concat([Buffer.from('mozLz40\0'), size, Buffer.from([0x25, 97, 98, 2, 0, 0x10, 99])])
@@ -268,23 +272,23 @@ test('형식 조각: LZ4의 겹친 되풀이, profiles.ini, 출처 속성', () =
   expect(() => unpackMozLz4(Buffer.from('x'))).toThrow()
   expect(
     readProfilesIni(
-      '[General]\nPath=무시\n[Profile0]\nPath=a\nIsRelative=1\n[Profile1]\nPath=../b\nIsRelative=1\n[Profile2]\nPath=/c\nIsRelative=0\nName=밖',
+      '[General]\nPath=ignored\n[Profile0]\nPath=a\nIsRelative=1\n[Profile1]\nPath=../b\nIsRelative=1\n[Profile2]\nPath=/c\nIsRelative=0\nName=Outside',
       '/base',
     ),
   ).toEqual([
     { name: 'a', dir: '/base/a' },
-    { name: '밖', dir: '/c' },
+    { name: 'Outside', dir: '/c' },
   ])
   expect(firefoxPlace('')).toEqual({ part: '' })
   expect(firefoxPlace({ userContextId: 0, partitionKey: '' })).toEqual({ part: '' })
   expect(firefoxPlace('^privateBrowsingId=1')).toBeUndefined()
 })
 
-test('크롬의 비밀번호를 풀어 넣고, 쿠키와 함께여도 키체인은 한 번만 연다', async () => {
+test('decrypts Chrome passwords and stores them, opening the keychain only once even together with cookies', async () => {
   const { d, seal, row } = chrome()
   row('.github.com', 'who', seal('.github.com', '나'))
   d.close()
-  // 비밀번호에는 쿠키와 달리 호스트의 해시가 붙지 않는다.
+  // Unlike cookies, passwords do not carry the hash of the host.
   const key = chromiumKey('password')
   const lock = (value: string, tag = 'v10') => {
     const c = createCipheriv('aes-128-cbc', key, Buffer.alloc(16, ' '))
@@ -299,32 +303,34 @@ test('크롬의 비밀번호를 풀어 넣고, 쿠키와 함께여도 키체인�
   const local = logins('Login Data')
   const add = local.prepare('INSERT INTO logins VALUES (?, ?, ?, ?, ?, CAST(? AS INTEGER))')
   const at = String((1_700_000_000 + 11_644_473_600) * 1e6)
-  add.run('https://a.example/login', 'me', lock('암호'), 0, 0, at)
+  add.run('https://a.example/login', 'me', lock('pass phrase'), 0, 0, at)
   add.run('https://never.example', '', Buffer.alloc(0), 1, 0, at)
   add.run('https://google.example', 'me', Buffer.alloc(0), 0, 0, at)
   add.run('https://basic.example', 'me', lock('x'), 0, 1, at)
   add.run('https://bound.example', 'me', lock('x', 'v20'), 0, 0, at)
   local.close()
   const account = logins('Login Data For Account')
-  account.prepare('INSERT INTO logins VALUES (?, ?, ?, 0, 0, 0)').run('https://a.example/login', 'me', lock('암호'))
+  account
+    .prepare('INSERT INTO logins VALUES (?, ?, ?, 0, 0, 0)')
+    .run('https://a.example/login', 'me', lock('pass phrase'))
   account.close()
   const t = rig()
-  const work = t.browser.createProfile('일').id
+  const work = t.browser.createProfile('Work').id
   const run = { source: 'chrome', profile: 'Profile 1', into: work, history: false, passwords: true }
   expect(await t.importer.run({ ...run, cookies: true })).toMatchObject({
     cookies: { imported: 1 },
     passwords: { imported: 1, duplicates: 0, conflicts: 0, invalid: 0, locked: 1 },
   })
   expect(t.secret).toHaveBeenCalledTimes(1)
-  expect(t.fake.calls.at(-1)).toBe(`add passwords https://a.example/login me=암호 in ${work}`)
-  t.secret.mockRejectedValue(new Error('거절'))
+  expect(t.fake.calls.at(-1)).toBe(`add passwords https://a.example/login me=pass phrase in ${work}`)
+  t.secret.mockRejectedValue(new Error('refused'))
   expect(await t.importer.run({ ...run, cookies: false })).toEqual({ passwords: { failed: 'no_key' } })
   expect(await t.importer.run({ ...run, profile: 'Default', cookies: false })).toEqual({
     passwords: { failed: 'empty' },
   })
 })
 
-test('강제로 끝난 앱이 남긴 복사본만 지운다', async () => {
+test('deletes only copies left by an app that was forced to quit', async () => {
   const dir = home
   const gone = spawnSync(process.execPath, ['-e', '']).pid
   for (const name of [`pitter-import-${gone}-abc`, `pitter-import-${process.pid}-abc`, 'pitter-import-abc', 'other'])
