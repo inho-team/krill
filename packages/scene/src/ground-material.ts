@@ -1,4 +1,4 @@
-// 땅의 재질. 젖은 정도에 따라 거울 장면을 섞는다. 모두 y=0 평면이라 깊이를 쓰지 않는다.
+// Ground material. Mixes in the mirror scene according to wetness. Everything is on the y=0 plane, so depth is not used.
 import * as THREE from 'three'
 import { NOISE } from './sky.js'
 

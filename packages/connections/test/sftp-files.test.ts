@@ -43,10 +43,10 @@ async function text(files: RemoteFiles, path: string) {
 const windows = process.platform === 'win32'
 
 describe.each([
-  ['시스템의 서버', false],
-  ['확장이 없는 서버', true],
+  ['system server', false],
+  ['server without extensions', true],
 ])('%s', (_name, plain) => {
-  test('한글과 따옴표가 든 이름을 쓰고, 목록과 정보를 읽는다', async () => {
+  test('writes names with Korean and quotes, and reads the list and info', async () => {
     const { files, home, at } = await open(plain)
     for (const name of windows ? ['설정 파일.txt'] : ['설정 파일.txt', 'b\'"$x.txt'])
       await files.write(at(name), [Buffer.from('값')])
@@ -55,25 +55,25 @@ describe.each([
     expect(list.find((x) => x.name.normalize('NFC') === '설정 파일.txt')).toMatchObject({ kind: 'file', size: 3 })
     expect(list.find((x) => x.kind === 'dir')?.name.normalize('NFC')).toBe('폴더')
     expect(await text(files, at('설정 파일.txt'))).toBe('값')
-    expect(await files.stat(at('없음'))).toBeUndefined()
-    expect(await failure(files.list(at('없음')))).toBe('not_found')
+    expect(await files.stat(at('missing'))).toBeUndefined()
+    expect(await failure(files.list(at('missing')))).toBe('not_found')
   })
 
-  test('이름 바꾸기는 있는 이름을 덮어쓰지 않고, replace는 덮어쓴다', async () => {
+  test('rename does not overwrite an existing name, and replace does', async () => {
     const { files, at } = await open(plain)
-    await files.write(at('a'), [Buffer.from('새 값')])
-    await files.write(at('b'), [Buffer.from('옛 값')])
+    await files.write(at('a'), [Buffer.from('new value')])
+    await files.write(at('b'), [Buffer.from('old value')])
     expect(files.atomic).toBe(!plain && !windows)
     expect(await failure(files.rename(at('a'), at('b')))).toBe('exists')
-    expect(await text(files, at('b'))).toBe('옛 값')
+    expect(await text(files, at('b'))).toBe('old value')
     await files.replace(at('a'), at('b'))
-    expect(await text(files, at('b'))).toBe('새 값')
+    expect(await text(files, at('b'))).toBe('new value')
     expect(await files.lstat(at('a'))).toBeUndefined()
     await files.rename(at('b'), at('c'))
-    expect(await text(files, at('c'))).toBe('새 값')
+    expect(await text(files, at('c'))).toBe('new value')
   })
 
-  test('조각보다 큰 파일을 옮기고, 가운데부터 이어도 같다', async () => {
+  test('moves a file larger than a chunk, and resuming from the middle gives the same result', async () => {
     const { files, at, dir } = await open(plain)
     const data = randomBytes(3 * 1024 * 1024 + 123)
     const acks: number[] = []
@@ -90,11 +90,11 @@ describe.each([
     const got: Buffer[] = []
     await files.read(at('big'), { from: half, size: data.length }, (b) => void got.push(b))
     expect(Buffer.concat(got).equals(data.subarray(half))).toBe(true)
-    // 알던 것보다 짧아진 파일은 조용히 끝내지 않는다.
+    // A file that became shorter than expected does not end silently.
     expect(await failure(files.read(at('big'), { from: 0, size: data.length + 10 }, () => {}))).toBe('source_changed')
   })
 
-  test('비지 않은 폴더와 없는 파일은 지우지 못한다', async () => {
+  test('cannot delete a non-empty folder or a missing file', async () => {
     const { files, at } = await open(plain)
     await files.mkdir(at('d'))
     expect(await failure(files.mkdir(at('d')))).toBe('exists')
@@ -105,7 +105,7 @@ describe.each([
     expect(await failure(files.unlink(at('d')))).toBe('not_found')
   })
 
-  test('도중에 끊기면 기다리던 요청이 모두 lost로 끝난다', async () => {
+  test('when disconnected midway, all pending requests end with lost', async () => {
     const { files, at, sshd } = await open(plain)
     async function* slow() {
       yield Buffer.alloc(200_000)
@@ -118,7 +118,7 @@ describe.each([
     expect(await failure(files.list('/'))).toBe('lost')
   })
 
-  test('멈추면 그 자리에서 끝나고 채널은 계속 쓴다', async () => {
+  test('stopping ends right there and the channel stays usable', async () => {
     const { files, at } = await open(plain)
     await files.write(at('big'), [Buffer.alloc(4 * 1024 * 1024)])
     const stop = new AbortController()
@@ -138,11 +138,11 @@ describe.each([
   })
 })
 
-test.skipIf(windows)('링크를 링크로 보고, 권한과 시각을 바꾼다', async () => {
+test.skipIf(windows)('sees links as links, and changes permissions and times', async () => {
   const { files, at, dir } = await open()
   writeFileSync(join(dir, 'real'), 'x')
   symlinkSync('real', join(dir, 'link'))
-  symlinkSync('없음', join(dir, 'broken'))
+  symlinkSync('missing', join(dir, 'broken'))
   expect((await files.lstat(at('link')))!.kind).toBe('link')
   expect((await files.stat(at('link')))!.kind).toBe('file')
   expect(await files.stat(at('broken'))).toBeUndefined()
@@ -155,14 +155,14 @@ test.skipIf(windows)('링크를 링크로 보고, 권한과 시각을 바꾼다'
   expect(statSync(join(dir, 'real')).size).toBe(0)
 })
 
-test.skipIf(windows || process.getuid?.() === 0)('권한이 없으면 denied다', async () => {
+test.skipIf(windows || process.getuid?.() === 0)('is denied without permission', async () => {
   const { files, at, dir } = await open()
   mkdirSync(join(dir, 'locked'))
   chmodSync(join(dir, 'locked'), 0o500)
   expect(await failure(files.write(at('locked/a'), [Buffer.from('1')]))).toBe('denied')
 })
 
-test('파일 기능이 없는 서버는 이유를 알린다', async () => {
+test('a server without the file feature reports the reason', async () => {
   const sshd = await startFakeSshd({ password: 'pw' })
   cleanup.push(() => sshd.stop())
   const link = new SshLink({
@@ -177,12 +177,12 @@ test('파일 기능이 없는 서버는 이유를 알린다', async () => {
   await expect(link.openFiles()).rejects.toMatchObject({ code: 'network' })
 })
 
-test('경로를 나누고, 폴더 밖을 가리키는 이름을 거른다', () => {
+test('splits paths, and filters out names that point outside the folder', () => {
   expect(joinPath('/', 'a')).toBe('/a')
   expect(joinPath('/a', 'b')).toBe('/a/b')
   expect([parentOf('/a/b'), parentOf('/a'), parentOf('/')]).toEqual(['/a', '/', '/'])
   expect(nameOf('/a/b/')).toBe('b')
-  // 서버가 준 경로에 /가 길게 이어져도 바로 끝난다(정규식이면 수십 초).
+  // Ends right away even if a path from the server has a long run of slashes (a regex would take tens of seconds).
   const long = `${'/'.repeat(300_000)}a`
   expect([nameOf(long), nameOf(`${long}/`)]).toEqual(['a', 'a'])
   expect(parentOf(long)).toHaveLength(299_999)

@@ -4,7 +4,7 @@ import type { Cdp } from './cdp.js'
 import { Frames } from './frames.js'
 
 export type Rect = { x: number; y: number; width: number; height: number }
-/** 고른 요소. rect는 맨 위 페이지의 화면 좌표(CSS px), secret은 그 자리에 비밀 값이 글자로 보인다는 뜻이다. */
+/** The picked element. rect is in viewport coordinates of the top page (CSS px), and secret means that a secret value shows as text there. */
 export type Picked = Pick<
   PickedElement,
   'url' | 'selector' | 'html' | 'cut' | 'styles' | 'label' | 'ref' | 'box' | 'more' | 'key'
@@ -13,14 +13,14 @@ export type Picked = Pick<
   secret: boolean
 }
 
-/** 고르려고 누른 자리. 맨 위 페이지의 화면 좌표(CSS px)다. key가 있으면 누르지 않고 그 키로 골랐다. */
+/** Where the user pressed to pick, in viewport coordinates of the top page (CSS px). With key, it was picked with that key instead of a press. */
 export type Press = { x: number; y: number; shift?: boolean; key?: PickKey }
-/** 고르는 동안 사용자의 누름을 페이지에 보내지 않고 알려 주는 것. */
+/** Reports the user's presses during picking instead of sending them to the page. */
 export type Mouse = { onPress(listener: (at: Press) => void): void }
 
 const WORLD = 'krill'
 const HTML_MAX = 4000
-/** 멈춘 페이지가 검사를 끄기를 기다리는 시간. 지나면 그대로 떼고, 명령은 페이지가 풀린 뒤 실행된다. */
+/** How long to wait for a frozen page to turn off inspection. After that, detach as is, and the command runs once the page recovers. */
 const OFF_MS = 1000
 const color = (r: number, g: number, b: number, a: number) => ({ r, g, b, a })
 const HIGHLIGHT = {
@@ -60,13 +60,13 @@ const STYLES = [
 ]
 
 /**
- * 고른 요소를 `this`로 받아 보낼 내용을 모은다. 다른 실행 환경에서 돌므로 글로 적는다(in-page와 같다).
- * 복사는 화면 없는 문서에 한다. 그래야 복사본의 그림을 다시 받거나 페이지의 코드가 돌지 않는다.
+ * Takes the picked element as `this` and collects what to send. It runs in another world, so it is written as text (same as in-page).
+ * The copy goes into a document without a screen, so that images of the copy are not fetched again and the page's code does not run.
  */
 const COLLECT = `function () {
   const el = this.nodeType === 1 ? this : this.parentElement
   if (!el) return null
-  // 값을 보이게 바꾼 칸은 type으로 알 수 없으므로 이름과 라벨까지 본다.
+  // A field switched to show its value cannot be told by type, so check its name and label too.
   const SECRET = /passw|passcode|passphrase|pwd|secret|one-time-code|(^|[^a-z])(otp|pin)([^a-z]|$)|cvc|cvv|card.?num|비밀 ?번호|암호|인증 ?(번호|코드)|카드 ?번호/i
   const secretField = (i) =>
     i.type === 'password' ||
@@ -81,7 +81,7 @@ const COLLECT = `function () {
       ...[...(i.labels || [])].map((l) => l.textContent),
     ].some((v) => SECRET.test(v || ''))
   const copy = document.implementation.createHTMLDocument('').importNode(el, true)
-  // 복사본에는 바깥 라벨이 없으므로 비밀 칸인지는 원본에서 본다.
+  // The copy has no outer labels, so check on the original whether it is a secret field.
   const from = [el, ...el.querySelectorAll('*')]
   for (const [n, e] of [copy, ...copy.querySelectorAll('*')].entries()) {
     if (/^(SCRIPT|STYLE)$/.test(e.tagName)) e.textContent = ''
@@ -120,7 +120,7 @@ const COLLECT = `function () {
     const v = computed.getPropertyValue(name)
     if (v && !/^(none|normal|auto|static|start|visible|0px|rgba\\(0, 0, 0, 0\\)|0px none .*)$/.test(v)) styles[name] = v.slice(0, 200)
   }
-  // 값을 보이게 바꾼 비밀번호 칸은 그림에 글자로 남는다.
+  // A password field switched to show its value would appear as text in the image.
   const box = el.getBoundingClientRect()
   const shown = (root) => [...root.querySelectorAll('*')].some((e) => {
     if (e.shadowRoot && shown(e.shadowRoot)) return true
@@ -140,7 +140,7 @@ const COLLECT = `function () {
   }
 }`
 
-/** 중단하면 답을 기다리지 않고 undefined로 끝낸다. 멈춘 페이지는 CDP 명령에 답하지 않는다. */
+/** On abort, ends with undefined without waiting for the reply. A frozen page does not answer CDP commands. */
 async function unlessAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<T | undefined> {
   let stop = () => {}
   const aborted = new Promise<undefined>((r) => (stop = () => r(undefined)))
@@ -154,10 +154,10 @@ async function unlessAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<
 }
 
 /**
- * 사용자가 페이지에서 요소 하나를 고르게 한다. Esc나 중단이면 undefined.
- * Chromium의 요소 검사를 쓰므로 페이지에 코드를 넣지 않고, 누른 것도 페이지에 가지 않는다.
- * 다만 검사는 마우스가 움직일 때 본 요소를 고르므로, 움직임 없이 누르면 놓치고 페이지에 넘긴다.
- * 떼었다 놓은 페이지에는 macOS가 움직임을 보내지 않는 때가 있어, mouse가 있으면 누름을 막고 움직임부터 직접 보낸다.
+ * Lets the user pick one element on the page. undefined on Esc or abort.
+ * It uses Chromium's element inspection, so no code is put into the page and the press does not reach it either.
+ * But inspection picks the element it saw when the mouse moved, so a press without a move is missed and passed to the page.
+ * macOS sometimes sends no moves to a page that was detached and put back, so with mouse, block the press and send the move first ourselves.
  */
 export async function pickElement(
   cdp: Cdp,
@@ -172,7 +172,7 @@ export async function pickElement(
   }
   const off = async (sessionId: string | undefined) => {
     await cdp.send('Overlay.setInspectMode', { mode: 'none', highlightConfig: {} }, sessionId)
-    // 검사 모드를 종료해도 직전 강조가 남을 수 있어 각 프레임에서 직접 지운다.
+    // The last highlight may stay after inspect mode ends, so clear it in each frame ourselves.
     await cdp.send('Overlay.hideHighlight', {}, sessionId).catch(() => {})
     await cdp.send('Overlay.disable', {}, sessionId)
   }
@@ -184,13 +184,13 @@ export async function pickElement(
   const press = async ({ x, y, shift, key }: Press) => {
     how = { ...(shift ? { more: true } : {}), ...(key ? { key } : {}) }
     if (armed) await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
-    // 그사이 검사를 껐으면 누름이 페이지에 간다.
+    // If inspection was turned off meanwhile, the press would go to the page.
     if (armed) await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
   }
   const unlisten = cdp.on((method, p, sessionId) => {
     if (method === 'Overlay.inspectNodeRequested') finish({ node: p.backendNodeId, sessionId: sessionId || undefined })
     else if (method === 'Overlay.inspectModeCanceled') finish()
-    // 고르는 중에 생긴 iframe에서도 고를 수 있게 한다.
+    // Allow picking in iframes that appear during picking too.
     else if (method === 'Target.attachedToTarget') void on(p.sessionId).catch(() => {})
   })
   signal.addEventListener('abort', stop)
@@ -200,14 +200,14 @@ export async function pickElement(
     const ready = Promise.all(
       frames.sessions().map((s) =>
         on(s).catch((e: unknown) => {
-          // 그사이 사라진 iframe은 건너뛴다.
+          // Skip iframes that disappeared meanwhile.
           if (s === undefined) throw e
         }),
       ),
     )
     await unlessAborted(signal, ready)
     armed = true
-    // 검사를 켠 뒤에만 듣는다. 먼저 누른 위치도 이때 전달받는다.
+    // Listen only after inspection is on. An earlier press position is also delivered at this point.
     mouse?.onPress((p) => void press(p).catch(() => {}))
     at = await picked
   } finally {
@@ -221,11 +221,11 @@ export async function pickElement(
   return got && { ...got, ...how }
 }
 
-/** 스크롤 막대가 차지할 수 있는 가장 큰 폭(사이트를 축소하면 CSS 픽셀로는 넓어진다). */
+/** The largest width a scroll bar can take (it gets wider in CSS pixels when the site is zoomed out). */
 const BAR = 64
 /**
- * 화면에 보이는 페이지의 크기. getLayoutMetrics는 스크롤 막대를 빼고 알려 주지만, 창과 폰은 막대까지 그린다.
- * 폰 크기를 흉내 낼 때는 innerWidth가 축소한 폭일 수 있어, 차이가 막대만 할 때만 더한다.
+ * The size of the page shown on screen. getLayoutMetrics leaves out the scroll bars, but the window and the phone draw them too.
+ * When emulating a phone size, innerWidth may be the zoomed-out width, so add the difference only when it is about the size of a bar.
  */
 export async function viewSize(cdp: Cdp, frames: Frames): Promise<{ width: number; height: number }> {
   const { clientWidth, clientHeight } = (await cdp.send('Page.getLayoutMetrics')).cssLayoutViewport
@@ -235,7 +235,7 @@ export async function viewSize(cdp: Cdp, frames: Frames): Promise<{ width: numbe
   return { width: full(w, clientWidth), height: full(h, clientHeight) }
 }
 
-/** 페이지의 코드와 섞이지 않는 환경에서 읽는다. */
+/** Reads in a world that does not mix with the page's code. */
 async function innerSize(cdp: Cdp, frames: Frames): Promise<unknown[]> {
   const [top] = await frames.list(undefined)
   if (!top) return []
@@ -269,7 +269,7 @@ export async function read(cdp: Cdp, frames: Frames, at: At): Promise<Picked> {
   }
 }
 
-/** 고를 수 있는 바깥, 안, 앞뒤의 요소. 안과 앞뒤는 상자가 있는 것을 먼저 준다. */
+/** Elements outside, inside, before and after that can be picked. Inside, before and after prefer the ones that have a box. */
 const STEP = `function (to) {
   const ok = (e) => e && !/^(HTML|BODY|HEAD|SCRIPT|STYLE|NOSCRIPT|TEMPLATE|LINK|META)$/i.test(e.tagName)
   const root = this.getRootNode()
@@ -289,7 +289,7 @@ const STEP = `function (to) {
   return all.find(seen) || all[0] || null
 }`
 
-/** 고른 요소의 바깥, 안, 앞뒤 요소를 읽는다. 더 갈 곳이 없거나 요소가 없어졌으면 undefined. */
+/** Reads the element outside, inside, before or after the picked one. undefined if there is nowhere to go or the element is gone. */
 export async function stepElement(cdp: Cdp, frames: Frames, step: BrowserPickStep): Promise<Picked | undefined> {
   const at = await locate(frames, step.from)
   if (!at) return undefined
@@ -308,9 +308,9 @@ export async function stepElement(cdp: Cdp, frames: Frames, step: BrowserPickSte
 }
 
 /**
- * 요소에 번호를 붙이고, 스크롤하거나 크기가 바뀌면 따라간다. 부를 때마다 앞의 것을 지운다.
- * 페이지의 코드와 섞이지 않는 환경에서 돌고, 번호는 닫힌 shadow root 안에 그린다. 앞의 것은 다른 연결이
- * 만든 환경에 있을 수 있어 문서의 신호로 끝낸다.
+ * Puts numbers on elements and follows them on scroll and resize. Each call removes the previous numbers.
+ * Runs in a world that does not mix with the page's code, and draws the numbers inside a closed shadow root. The previous ones may
+ * be in a world made by another connection, so they are ended with a signal on the document.
  */
 const MARKS = `function (marks, ...found) {
   const OFF = 'pitter-marks-off'
@@ -342,7 +342,7 @@ const MARKS = `function (marks, ...found) {
     m.pin.textContent = m.label
   }
   document.documentElement.append(host)
-  // 넘치는 것을 자르는 조상 밖으로 나간 요소에는 번호를 보이지 않는다.
+  // Do not show a number on an element that is outside an ancestor that clips overflow.
   const seen = (el, r) => {
     let [l, t, right, b] = [Math.max(0, r.left), Math.max(0, r.top), Math.min(innerWidth, r.right), Math.min(innerHeight, r.bottom)]
     let fixed = getComputedStyle(el).position === 'fixed'
@@ -384,7 +384,7 @@ const MARKS = `function (marks, ...found) {
   watch.observe(document.documentElement)
   addEventListener('scroll', later, true)
   addEventListener('resize', later)
-  // 크기와 스크롤 말고 다른 이유로 옮겨진 것도 곧 따라간다.
+  // Also soon follow moves caused by something other than resize and scroll.
   const timer = setInterval(later, 500)
   document.addEventListener(OFF, () => {
     clearInterval(timer)
@@ -398,7 +398,7 @@ const MARKS = `function (marks, ...found) {
   return all.length
 }`
 
-/** 이 페이지의 번호를 marks로 바꾼다. 찾지 못한 요소는 건너뛴다. */
+/** Replaces the numbers on this page with marks. Skips elements that are not found. */
 export async function markElements(cdp: Cdp, frames: Frames, marks: BrowserMark[]): Promise<void> {
   const where = await Promise.all(marks.map((m) => (m.ref ? locate(frames, m.ref) : undefined)))
   for (const sessionId of frames.sessions()) {
@@ -406,7 +406,7 @@ export async function markElements(cdp: Cdp, frames: Frames, marks: BrowserMark[
       const list = await frames.list(sessionId)
       for (const [i, f] of list.entries()) {
         const top = sessionId === undefined && i === 0
-        // 어느 프레임의 것인지 모르면 맨 위 문서에서 찾는다.
+        // If it is unknown which frame it belongs to, look in the top document.
         const mine = marks.flatMap((m, k) =>
           (where[k]?.frame ?? (top ? f.id : '')) === f.id ? [{ m, at: where[k] }] : [],
         )
@@ -423,13 +423,13 @@ export async function markElements(cdp: Cdp, frames: Frames, marks: BrowserMark[
         )
       }
     } catch (e) {
-      // 그사이 사라진 iframe은 건너뛴다.
+      // Skip iframes that disappeared meanwhile.
       if (sessionId === undefined) throw e
     }
   }
 }
 
-/** 내 탭에 잠깐 붙어 일한다. pickOnce처럼 프레임만 본다. */
+/** Attaches to the user's own tab for a moment to work. Looks only at the frames, like pickOnce. */
 export async function withFrames<T>(cdp: Cdp, work: (frames: Frames) => Promise<T>): Promise<T> {
   const frames = new Frames(cdp, async () => {})
   try {
@@ -440,7 +440,7 @@ export async function withFrames<T>(cdp: Cdp, work: (frames: Frames) => Promise<
   }
 }
 
-/** 내 탭에서 고른다. 프레임에는 고르는 동안만 붙고, 페이지의 경고 창이나 실행 환경은 건드리지 않는다. */
+/** Picks in the user's own tab. Attaches to frames only while picking, and does not touch the page's dialogs or worlds. */
 export async function pickOnce(cdp: Cdp, signal: AbortSignal, mouse?: Mouse): Promise<Picked | undefined> {
   const frames = new Frames(cdp, async () => {})
   try {
@@ -453,7 +453,7 @@ export async function pickOnce(cdp: Cdp, signal: AbortSignal, mouse?: Mouse): Pr
 
 type At = { node: number; sessionId: string | undefined }
 
-/** ref(`프레임:요소`)가 있는 자리. 그 프레임이 없어졌으면 undefined. */
+/** Where ref (`frame:element`) is. undefined if that frame is gone. */
 async function locate(frames: Frames, ref: string): Promise<(At & { frame: string }) | undefined> {
   const cut = ref.lastIndexOf(':')
   const frame = ref.slice(0, cut)
@@ -474,7 +474,7 @@ const resolve = async (cdp: Cdp, at: At, executionContextId: number): Promise<st
       .catch(() => undefined)
   )?.object?.objectId
 
-/** 요소가 어느 프레임의 것인지 CDP가 알려 주지 않으므로, 그 세션의 프레임마다 물어본다. */
+/** CDP does not say which frame an element belongs to, so ask each frame of that session. */
 async function collect(
   cdp: Cdp,
   frames: Frames,
@@ -490,10 +490,10 @@ async function collect(
     )
     if (r.result?.value && !r.exceptionDetails) return { frame: f.id, info: r.result.value }
   }
-  throw new Error('고른 요소를 읽지 못했다')
+  throw new Error('Could not read the picked element')
 }
 
-/** 요소의 상자를 맨 위 페이지의 좌표로 바꾼다. 상자가 없는 요소면 실패한다. */
+/** Converts the element's box to coordinates of the top page. Fails for an element without a box. */
 async function rectOf(cdp: Cdp, frames: Frames, at: At): Promise<Rect> {
   const { model } = await cdp.send('DOM.getBoxModel', { backendNodeId: at.node }, at.sessionId)
   const b: number[] = model.border

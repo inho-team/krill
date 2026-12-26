@@ -1,10 +1,10 @@
-// 도로망: 길을 골라 가고, 차로 위의 자리를 구한다.
+// Road network: chooses which road to take and finds positions on lanes.
 import type { P2, PlaceData, Road } from './types.js'
 import { length } from './world.js'
 
-/** 한 방향으로 가는 길 한 토막. */
+/** One piece of road going in one direction. */
 export type Edge = { r: Road; pts: P2[]; total: number; to: number; lanes: number }
-/** 길 위의 자리와 가는 방향. */
+/** A position on the road and the direction of travel. */
 export type Place = { x: number; z: number; dx: number; dz: number }
 
 export class Network {
@@ -26,7 +26,7 @@ export class Network {
       if (!r.oneway) add(r.b, { r, pts: [...r.pts].reverse(), total, to: r.a, lanes })
     }
   }
-  // 가던 방향에 가까운 길을 고른다. 온 길로는 돌아가지 않는다.
+  // Choose the road closest to the current direction. Do not go back the way it came.
   pick(e: Edge, random: () => number): Edge | null {
     const [p, q] = [e.pts.at(-2)!, e.pts.at(-1)!]
     const h = Math.atan2(q[1] - p[1], q[0] - p[0])
@@ -43,7 +43,7 @@ export class Network {
     if (!all.length) return null
     return (random() < 0.72 ? all[0] : all[Math.floor(random() * all.length)]).n
   }
-  // 차로 위의 위치와 방향. lane 0이 가운데 쪽이다.
+  // Position and direction on the lane. lane 0 is the one toward the center.
   spot<T extends Partial<Place>>(e: Edge, at: number, lane: number, to: T): T & Place {
     const out = to as T & Place
     let left = at

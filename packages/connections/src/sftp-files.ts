@@ -12,14 +12,14 @@ import {
   type WriteOptions,
 } from './remote-files.js'
 
-/** 어느 서버나 한 번에 받는 크기. */
+/** A size that every server accepts at once. */
 const CHUNK = 32 * 1024
-/** 답을 기다리지 않고 함께 보내는 요청 수. 하나씩 기다리면 왕복이 긴 망에서 느리다. */
+/** How many requests are sent together without waiting for replies. Waiting for each one is slow on networks with long round trips. */
 const IN_FLIGHT = WRITE_WINDOW / CHUNK
 
 type Done<T> = (e: Error | null | undefined, value: T) => void
 
-/** SFTP 상태 코드. 11부터는 새 판의 것이고 일부 서버만 쓴다. */
+/** SFTP status codes. 11 and up come from newer versions and only some servers use them. */
 const CODES: Record<number, FileFailure> = {
   2: 'not_found',
   3: 'denied',
@@ -33,12 +33,12 @@ const CODES: Record<number, FileFailure> = {
   20: 'name',
 }
 const MESSAGES: Partial<Record<FileFailure, string>> = {
-  not_found: '서버에 그 파일이나 폴더가 없다',
-  denied: '서버가 권한이 없다고 거절했다',
-  exists: '같은 이름이 이미 있다',
-  full: '서버의 디스크가 가득 찼다',
-  lost: '연결이 끊겼다',
-  name: '서버가 그 이름을 받지 않는다',
+  not_found: 'The server has no such file or folder',
+  denied: 'The server denied permission',
+  exists: 'The name already exists',
+  full: 'The disk of the server is full',
+  lost: 'The connection was lost',
+  name: 'The server does not accept that name',
 }
 
 function kindOf(mode: number): FileKind {
@@ -62,13 +62,13 @@ const statOf = (a: Pick<Stats, 'mode' | 'size' | 'mtime' | 'uid' | 'gid'>): Remo
   gid: a.gid ?? 0,
 })
 
-/** SSH 연결 위의 SFTP 채널 하나. */
+/** One SFTP channel over an SSH connection. */
 export class SftpFiles implements RemoteFiles {
   readonly atomic: boolean
   private gone = false
 
   constructor(private readonly sftp: SFTPWrapper) {
-    // 지원하지 않는 서버에서는 요청을 보내기 전에 던지므로 미리 알아 둔다.
+    // On servers without support this throws before sending a request, so find out in advance.
     const { _extensions: extensions } = sftp as unknown as { _extensions?: Record<string, string> }
     this.atomic = extensions?.['posix-rename@openssh.com'] === '1'
     sftp.on('close', () => (this.gone = true))
@@ -109,7 +109,7 @@ export class SftpFiles implements RemoteFiles {
         signal?.throwIfAborted()
         while (next < range.size && waiting.length < IN_FLIGHT) {
           const piece = this.piece(handle, next, Math.min(CHUNK, range.size - next))
-          // 앞 조각이 실패하면 뒤 조각은 아무도 기다리지 않는다.
+          // If an earlier chunk fails, nobody waits for the later ones.
           piece.catch(() => {})
           waiting.push(piece)
           next += CHUNK
@@ -153,7 +153,7 @@ export class SftpFiles implements RemoteFiles {
       await this.shut(handle)
       throw e
     }
-    // 다 쓴 다음의 닫기 실패는 덜 쓴 것일 수 있어 알린다.
+    // A failed close after writing everything may mean an incomplete write, so report it.
     await this.call<void>((done) => this.sftp.close(handle, (e) => done(e, undefined)))
   }
 
@@ -162,7 +162,7 @@ export class SftpFiles implements RemoteFiles {
   }
 
   async rename(from: string, to: string): Promise<void> {
-    // 있는 이름을 덮어쓰는 서버도 있어 먼저 본다.
+    // Some servers overwrite an existing name, so check first.
     if (await this.lstat(to)) throw this.fail('exists')
     await this.act((done) => this.sftp.rename(from, to, done))
   }
@@ -205,14 +205,14 @@ export class SftpFiles implements RemoteFiles {
     this.sftp.end()
   }
 
-  /** 서버는 달라는 것보다 짧게 줄 수 있다. 다 찰 때까지 이어 읽는다. */
+  /** The server may return less than requested. Keep reading until the buffer is full. */
   private async piece(handle: Buffer, at: number, size: number): Promise<Buffer> {
     const buf = Buffer.allocUnsafe(size)
     let got = 0
     while (got < size) {
       const off = got
       const n = await this.call<number>((done) => this.sftp.read(handle, buf, off, size - off, at + off, done))
-      if (n === 0) throw new RemoteFileError('source_changed', '읽는 동안 서버의 파일이 짧아졌다')
+      if (n === 0) throw new RemoteFileError('source_changed', 'The file on the server became shorter while reading')
       got += n
     }
     return buf
@@ -241,14 +241,14 @@ export class SftpFiles implements RemoteFiles {
       f((e, value) => {
         if (!e) return resolve(value)
         const code = (e as { code?: unknown }).code
-        // 코드가 없는 오류는 서버의 답이 아니라 채널이 닫힌 것이다.
+        // An error without a code is not a reply from the server: the channel closed.
         reject(this.fail(typeof code === 'number' ? (CODES[code] ?? 'failed') : 'lost', e))
       })
     })
   }
 
   private fail(code: FileFailure, cause?: Error): RemoteFileError {
-    const message = MESSAGES[code] ?? '서버가 요청을 처리하지 못했다'
+    const message = MESSAGES[code] ?? 'The server could not process the request'
     return new RemoteFileError(code, message, cause ? { cause } : undefined)
   }
 }

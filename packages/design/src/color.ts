@@ -9,7 +9,7 @@ function hex(s: string): Rgba | undefined {
   return { r: r!, g: g!, b: b!, a: a / 255 }
 }
 
-/** getComputedStyle이 주는 색을 읽는다. sRGB가 아닌 색처럼 정확히 옮길 수 없는 것은 undefined다. */
+/** Reads a color given by getComputedStyle. undefined for colors that cannot be converted exactly, such as non-sRGB ones. */
 export function parseColor(text: string): Rgba | undefined {
   const s = text.trim().toLowerCase()
   if (s === 'transparent') return { r: 0, g: 0, b: 0, a: 0 }
@@ -25,7 +25,7 @@ export function parseColor(text: string): Rgba | undefined {
   return all.every(Number.isFinite) ? { r: r!, g: g!, b: b!, a } : undefined
 }
 
-/** 불투명도를 뺀 `#rrggbb`. */
+/** `#rrggbb` without the opacity. */
 export const toHex = ({ r, g, b }: Rgba): string =>
   '#' +
   [r, g, b]
@@ -36,7 +36,7 @@ export const toHex = ({ r, g, b }: Rgba): string =>
     )
     .join('')
 
-/** 아래에서 위로 겹친 색을 하나로 만든다. 맨 아래가 비치거나 읽지 못한 색이 있으면 undefined다. */
+/** Merges colors stacked from bottom to top into one. undefined if the bottom one is translucent or any color could not be read. */
 export function flatten(layers: string[]): string | undefined {
   let base: Rgba | undefined
   for (const layer of layers) {

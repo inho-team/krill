@@ -14,9 +14,9 @@ export type Comparison =
 
 export const sizeName = ({ width, height }: DesignSize) => `${width}x${height}`
 
-/** 크기마다 잰 값을 판정해 같은 문제를 한 묶음으로 만든다. */
+/** Judges the measurements of each size and groups the same problems. */
 export function report(all: Measured[], { rules, palette }: JudgeOptions): DesignReport {
-  if (!all.length) throw new Error('잰 값이 없다.')
+  if (!all.length) throw new Error('There are no measurements.')
   const groups = new Map<string, DesignGroup>()
   const unknown: DesignReport['unknown'] = { contrast: 0, token: 0, frames: 0, canvas: 0, nodes: 0, focus: false }
   let ignored = 0
@@ -66,20 +66,20 @@ function merge(groups: Map<string, DesignGroup>, key: string, found: Finding[], 
 const plain = (v: DesignConditions[keyof DesignConditions]) =>
   JSON.stringify(Array.isArray(v) ? [...new Set<string>(v)].sort() : v)
 
-/** 요소가 하나라도 겹치면 같은 문제로 본다. 색은 값까지 같아야 한다. */
+/** The same problem if at least one element overlaps. For colors, the value must match too. */
 const sameProblem = (a: DesignGroup, b: DesignGroup) => {
   if (a.rule !== b.rule || (a.rule === 'token' && a.value !== b.value)) return false
   const known = new Set(a.selectors)
   return b.selectors.some((s) => known.has(s))
 }
 
-/** 서로 다른 조건의 이름. 하나라도 있으면 견줄 수 없다. */
+/** Names of the conditions that differ. If there is any, the two cannot be compared. */
 export const differing = (a: Partial<DesignConditions>, b: Partial<DesignConditions>): (keyof DesignConditions)[] =>
   (['url', 'sizes', 'rules', 'palette'] as const).filter(
     (k) => a[k] !== undefined && b[k] !== undefined && plain(a[k]) !== plain(b[k]),
   )
 
-/** 고치기 전후를 견준다. 조건이 다르면 다른 항목만 알린다. */
+/** Compares before and after a fix. If the conditions differ, reports only what differs. */
 export function compare(before: DesignReport, after: DesignReport): Comparison {
   const differs = differing(before.conditions, after.conditions)
   if (differs.length) return { differs }

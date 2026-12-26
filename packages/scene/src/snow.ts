@@ -1,4 +1,4 @@
-// 카메라 둘레에만 내리는 눈.
+// Snow that falls only around the camera.
 import * as THREE from 'three'
 import { rng } from './world.js'
 

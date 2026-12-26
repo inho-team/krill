@@ -1,4 +1,4 @@
-// 카메라에 붙어 다니는 자전거 핸들과 속도계.
+// The bicycle handlebar and speedometer that follow the camera.
 import * as THREE from 'three'
 import { merge, paint } from './parts.js'
 
@@ -38,7 +38,7 @@ export class Bike {
     this.show(0)
   }
 
-  /** 속도(m/s)를 화면에 쓴다. */
+  /** Writes the speed (m/s) on the display. */
   show(speed: number): void {
     const c = this.canvas.getContext('2d')!
     c.fillStyle = '#0b1220'
