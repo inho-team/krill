@@ -379,7 +379,7 @@ test('에이전트가 만든 공간을 Pitter 화면에서 보고 끝낸다', as
   expect(await win.getByRole('img', { name: '양식' }).count()).toBe(0)
   await win
     .locator('.rail')
-    .getByRole('button', { name: /스페이스|Spaces/ })
+    .getByRole('button', { name: /^(채널|Channels)$/ })
     .click()
   await win
     .getByRole('group', { name: /브라우저 공간|Browser spaces/ })

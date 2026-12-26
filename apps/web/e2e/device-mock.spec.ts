@@ -120,7 +120,7 @@ test.describe('phone', () => {
   })
 })
 
-test('채널 보기에서도 기기 화면이 칸 안에 놓인다', async ({ page }) => {
+test('워크트리 화면에 다녀와도 기기 화면이 칸 안에 놓인다', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko')
   await page.getByRole('button', { name: '새 탭', exact: true }).click()
   await page.getByRole('menuitem', { name: /시뮬레이터/ }).click()
@@ -130,9 +130,7 @@ test('채널 보기에서도 기기 화면이 칸 안에 놓인다', async ({ pa
     .click()
   const canvas = page.locator('[data-device-pane] canvas')
   await expect.poll(() => canvas.evaluate((c: HTMLCanvasElement) => c.width)).toBe(390)
-  await page.getByRole('button', { name: '채널 보기', exact: true }).click()
-  await expect(page.locator('.ch-mode')).toBeVisible()
-  await page.locator('.ch-row').filter({ hasText: 'docs/release' }).first().click()
+  await page.locator('[data-kind=worktree] [data-nav]').filter({ hasText: 'docs/release' }).click()
   await page.getByRole('tab', { name: /iPhone 17 Pro/ }).click()
   await expect.poll(() => canvas.evaluate((c: HTMLCanvasElement) => c.width)).toBe(390)
   for (const light of [false, true]) {

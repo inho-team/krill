@@ -35,10 +35,7 @@ for (const width of [820, 1440])
     await page.getByRole('button', { name: '편집 끝내기' }).click()
     const title = page.getByRole('dialog').getByText('저장하지 않은 글이 있어요', { exact: true })
     expect(await title.evaluate((el) => getComputedStyle(el).color)).toBe(
-      await page
-        .getByRole('tab', { selected: true })
-        .first()
-        .evaluate((el) => getComputedStyle(el).color),
+      await page.locator('.ch-mode').evaluate((el) => getComputedStyle(el).color),
     )
     await shot(page, `m4-leave-${width}`)
     await page.getByRole('dialog').getByRole('button', { name: '계속 고치기' }).click()
@@ -59,6 +56,7 @@ test('편집기는 고칠 때만 받고, 창 폭을 바꿔도 쓰던 글이 남�
   expect(loaded.length).toBeGreaterThan(0)
   await page.keyboard.type('# 쓰던 글 ')
   await page.setViewportSize({ width: 600, height: 844 })
+  await expect(page.locator('.ch-mode')).toHaveCount(0)
   await page.setViewportSize({ width: 1440, height: 844 })
   await expect(page.getByRole('textbox', { name: 'Cargo.toml 편집기' })).toContainText('# 쓰던 글')
 })

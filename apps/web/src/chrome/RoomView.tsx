@@ -13,7 +13,7 @@ import {
   type ChannelSession,
   type Room,
 } from '@pitter/protocol'
-import { useEffect, useState, useRef, useLayoutEffect, useMemo } from 'react'
+import { useEffect, useState, useRef, useLayoutEffect, useMemo, type ReactNode } from 'react'
 import { DialogFrame } from '../team/DialogFrame.js'
 import { useI18n } from '../i18n/index.js'
 import { Avatar } from './AgentsPanel.js'
@@ -41,6 +41,9 @@ type Props = {
   openSession: (s: NonNullable<Member['session']>) => void
   editMember: (id: string) => void
   openRoom: (id: string) => void
+  /** 제목 줄의 양 끝에 두는 단추(패널 열기, 새 탭). */
+  start?: ReactNode
+  end?: ReactNode
 }
 const labelFor = (spaces: Space[], ref: ChannelRef) =>
   spaces.find((x) => workspaceKey(x) === workspaceKey(ref))?.label ?? ref.worktreeId
@@ -304,10 +307,17 @@ export function RoomView(p: Props) {
   }
   if (!room && !dm)
     return (
-      <div className="room-empty">
-        {r.error ? t('room.offline') : t('room.welcome')}
-        <button onClick={() => r.edit({})}>{t('room.new')}</button>
-      </div>
+      <>
+        <div className="ch-head">
+          {p.start}
+          <span style={{ flex: 1 }} />
+          {p.end}
+        </div>
+        <div className="room-empty">
+          {r.error ? t('room.offline') : t('room.welcome')}
+          <button onClick={() => r.edit({})}>{t('room.new')}</button>
+        </div>
+      </>
     )
   const title = dm ? dm.name : '# ' + room?.name
   const root = messages.find((m) => m.id === thread)
@@ -317,6 +327,7 @@ export function RoomView(p: Props) {
   return (
     <>
       <div className="ch-head">
+        {p.start}
         {thread && (
           <button title={t('room.back')} onClick={() => r.reply(undefined)}>
             <BackIcon size={18} />
@@ -336,6 +347,7 @@ export function RoomView(p: Props) {
         <button title={t('room.configure')} onClick={() => r.edit(dm ? { person: dm.id } : { room: room!.id })}>
           <GearIcon size={17} />
         </button>
+        {p.end}
       </div>
       <div className="room-meta">
         {lead && (

@@ -11,7 +11,7 @@ const openTree = async (page: Page, width: number, lang = 'ko') => {
   if (width < 700) await page.getByRole('button', { name: '스페이스' }).click()
   // 좁은 태블릿에서는 왼쪽 패널이 서랍이다.
   else if (!(await page.getByText('feat/desktop-tabs').first().isVisible()))
-    await page.getByRole('button', { name: '스페이스', exact: false }).first().click()
+    await page.getByRole('navigation').getByRole('button', { name: '채널' }).click()
 }
 /** 대화상자와 그 안의 단추가 모두 화면 안에 있고 옆으로 넘치지 않는다. */
 const fits = async (page: Page, width: number) => {
