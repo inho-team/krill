@@ -146,6 +146,8 @@ test('이미 연 공간은 남기고 크기만 되돌린다. 실행 중이면 bu
   const { body } = await t.post(q)
   expect(body.report.conditions.url).toBe(`${URL}login`)
   expect(t.resizes()).toEqual(['1440x900', '390x844', '원래'])
+  // 공간에 열린 다른 페이지의 상태가 흐트러지지 않게 고른 페이지만 바꾼다.
+  expect(t.fake.calls.filter((c) => c.startsWith('resize')).every((c) => c.split(' ')[1] === `${id}-p1`)).toBe(true)
   // 실패해도 되돌린다.
   t.hooks.measure = () => Promise.reject(new Error('고장'))
   expect((await t.post(q)).status).toBe(500)

@@ -85,6 +85,15 @@ test('비슷하지만 정상인 것은 지적하지 않는다', async () => {
   expect(m.nodes.find((n) => n.text === '위의 글')?.color).toBe('rgb(34, 34, 34)')
 })
 
+test('화면을 덮은 막 뒤의 글은 빼고, 일부만 덮은 것은 모른다고 센다', async () => {
+  const m = await (await open('/design-veil')).measure()
+  const at = (text: string) => m.nodes.find((n) => n.text === text)
+  expect(at('막 뒤의 글')?.color).toBeUndefined()
+  expect(at('창의 글')).toMatchObject({ grounds: ['rgb(255, 255, 255)'] })
+  expect(at('일부만 덮인 글')!.grounds).toBe('unknown')
+  expect(judge(m, { rules: ['contrast'], palette }).unknown.contrast).toBe(1)
+})
+
 test('틀과 shadow DOM 안을 재고, 재지 못한 것을 센다', async () => {
   const m = await (await open('/design-deep')).measure()
   const at = (text: string) => m.nodes.find((n) => n.text === text)
@@ -120,6 +129,15 @@ test('누를 것이 많으면 앞의 40개만 보고, 다시 재도 같은 곳�
   expect(m.focus.map((f) => f.text)).toEqual(Array.from({ length: 40 }, (_, i) => `단추 ${i}`))
   expect(m.skipped.focus).toBe(true)
   expect(await s.measure()).toEqual(m)
+})
+
+test('포커스가 나가면 사라지는 단추는 견줄 수 없어 다 보지 못했다고 적는다', async () => {
+  const m = await (await open('/design-brief')).measure()
+  expect(m.focus.map((f) => [f.text, f.changed])).toEqual([
+    ['줄', true],
+    ['끝', true],
+  ])
+  expect(m.skipped.focus).toBe(true)
 })
 
 test('Tab으로 주소가 바뀌면 멈추고 다 보지 못했다고 적는다', async () => {

@@ -85,6 +85,8 @@ test('이미 연 페이지는 그 상태로 재고 크기를 되돌린다', asyn
     const s = globalThis.pitterAgents.create({ name: '조사' })
     const run = globalThis.pitterAgents.start(s.id)
     await globalThis.pitterAgents.act(run.id, { open: url })
+    // 검사하지 않는 페이지다.
+    await globalThis.pitterAgents.act(run.id, { open: `${url}?other` })
     run.end()
     return s.id
   }, `${site.url}/design-stops`)
@@ -97,9 +99,20 @@ test('이미 연 페이지는 그 상태로 재고 크기를 되돌린다', asyn
           .executeJavaScript('innerWidth + "x" + innerHeight') as Promise<string>,
       `${site.url}/design-stops`,
     )
+  const other = (code: string) =>
+    app.evaluate(
+      ({ webContents }, [url, js]) =>
+        webContents
+          .getAllWebContents()
+          .find((w) => w.getURL() === url)!
+          .executeJavaScript(js!) as Promise<number>,
+      [`${site.url}/design-stops?other`, code],
+    )
+  await other('window.resized = 0; addEventListener("resize", () => window.resized++); 0')
   const r = await pitter('--space', id, '--page', 'p1', '--json').done
   expect(JSON.parse(r.out)).toMatchObject({ done: true, report: { conditions: { url: `${site.url}/design-stops` } } })
   await vi.waitFor(async () => expect(await size()).toBe('1280x800'))
+  expect(await other('window.resized')).toBe(0)
   expect(await spaces()).toEqual(['조사'])
   await app.evaluate((_e, i) => globalThis.pitterAgents.finish(i), id)
 }, 60_000)

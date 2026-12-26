@@ -65,8 +65,8 @@ async function tabs(p: Probe): Promise<Tabbed> {
       state = await call('step')
     }
     missed = state !== 'done'
-    const focus = await call('finish')
-    return Array.isArray(focus) ? { focus: focus as MeasuredFocus[], missed } : { focus: [], missed: true }
+    const end = (await call('finish')) as { focus: MeasuredFocus[]; lost: boolean } | 'gone'
+    return end === 'gone' ? { focus: [], missed: true } : { focus: end.focus, missed: missed || end.lost }
   } catch (e) {
     if (p.gone(e)) return { focus: [], missed: true }
     await p.cleanup((raw) =>

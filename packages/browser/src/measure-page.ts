@@ -122,6 +122,11 @@ const WALK = String.raw`
     if (cs.backgroundImage !== 'none' || cs.backdropFilter !== 'none') return 1
     return a === 0 ? 0 : a === 1 && cs.opacity === '1' ? 2 : 1
   }
+  /** 화면을 다 덮고 누름을 받는 막인지. 그 뒤의 글은 지금 쓰는 화면이 아니다. */
+  const veil = (el) => {
+    const r = el.getBoundingClientRect(), w = el.ownerDocument.defaultView
+    return el.localName === 'dialog' || (r.left <= 0 && r.top <= 0 && r.right >= w.innerWidth && r.bottom >= w.innerHeight)
+  }
   /** 그 자리의 글자가 무엇과 겹쳤는지 본다. */
   const sight = (el, x, y) => {
     const root = el.getRootNode()
@@ -131,7 +136,7 @@ const WALK = String.raw`
     for (const e of stack.slice(0, at)) {
       const p = painted(e, x, y)
       // 누름을 받지 않는 글자는 위아래를 알 수 없다.
-      if (p) return p === 2 && inside(el, stack[at]) ? 'covered' : 'mixed'
+      if (p) return (p === 2 || veil(e)) && inside(el, stack[at]) ? 'covered' : 'mixed'
     }
     for (const e of stack.slice(at)) {
       const mine = inside(e, el) || inside(el, e)

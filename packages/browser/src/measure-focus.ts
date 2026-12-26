@@ -52,9 +52,14 @@ export const TAB = String.raw`
   }
 
   const list = []
-  let left, first, href, blanks = 0
+  let left, first, href, blanks = 0, lost = false
   const compare = (now) => {
     const { el, on, item } = left
+    if (!el.isConnected && !item.changed) {
+      // 포커스가 나가면 사라지는 요소는 포커스 전의 모습이 없어 견줄 수 없다.
+      list.splice(list.indexOf(left), 1)
+      lost = true
+    }
     left = undefined
     if (!el.isConnected || item.changed) return
     const off = look(el)
@@ -112,7 +117,7 @@ export const TAB = String.raw`
       list.push(left)
       return 'next'
     },
-    /** 처음 포커스와 스크롤로 되돌리고 결과를 준다. */
+    /** 처음 포커스와 스크롤로 되돌리고 결과를 준다. lost는 견주지 못한 요소가 있다는 뜻이다. */
     async finish() {
       const now = active()
       if (left) {
@@ -125,7 +130,7 @@ export const TAB = String.raw`
       for (const [el, x, y] of scrolls) if (el.scrollLeft !== x || el.scrollTop !== y) el.scrollTo({ left: x, top: y, behavior: 'instant' })
       listen(false)
       const at = (x) => order.get(x.el) ?? Infinity
-      return list.sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b))).map((x) => x.item)
+      return { focus: list.sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b))).map((x) => x.item), lost }
     },
   }
 `

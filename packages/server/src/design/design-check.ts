@@ -62,7 +62,8 @@ export class DesignChecks {
       // 쉬느라 내린 페이지면 여기서 다시 열린다.
       await this.browser.act(run, { page: q.page, action: { do: 'evaluate', code: '0' } })
       for (const size of q.sizes) {
-        this.browser.setSize(run, size)
+        // 공간의 다른 페이지는 연 상태 그대로 둔다.
+        this.browser.setSize(run, size, q.page)
         const now = await this.take(run, q.page, size, q)
         const first = out[0]?.measured.url ?? now.measured.url
         if (now.measured.url !== first)

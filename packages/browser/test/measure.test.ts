@@ -26,7 +26,8 @@ function rig(steps: (string | (() => unknown))[], more: Record<string, (p: never
         const s = steps.shift()
         return value(typeof s === 'function' ? await s() : s)
       }
-      if (e.includes('tab.finish')) return value([{ selector: '#a', shape: 'p', text: '글', changed: false }])
+      if (e.includes('tab.finish'))
+        return value({ focus: [{ selector: '#a', shape: 'p', text: '글', changed: false }], lost: false })
       return value(false)
     },
     ...more,

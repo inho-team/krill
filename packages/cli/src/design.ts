@@ -151,7 +151,7 @@ function unknownText({ unknown: u, ignored }: DesignReport): string {
     u.frames && `다른 출처의 틀 ${u.frames}개`,
     u.canvas && `canvas ${u.canvas}개`,
     u.nodes && `너무 많아 재지 않은 요소 ${u.nodes}개`,
-    u.focus && '포커스를 끝까지 보지 못함',
+    u.focus && '포커스를 다 보지 못함',
   ].filter(Boolean)
   return (parts.length ? `판정 못 함: ${parts.join(' · ')}\n` : '') + (ignored ? `표시로 숨긴 것: ${ignored}곳\n` : '')
 }

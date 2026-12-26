@@ -87,6 +87,18 @@ export const DESIGN_PAGES: Record<string, string> = {
   ),
   '/design-leave': page('', `<button>하나</button><button onfocus="location='/design-inner'">둘</button>`),
   '/design-hash': page('', `<button>하나</button><button onfocus="history.pushState(0,'','?moved')">둘</button>`),
+  // 화면을 덮은 막 뒤의 글은 지금 쓰는 화면이 아니다.
+  '/design-veil': page(
+    '.faint { color: #aaa } .veil { position: fixed; inset: 0; background: rgba(0,0,0,.5) } .box { margin: 100px; background: #fff } .note { position: relative } .haze { position: absolute; inset: 0; background: rgba(0,0,0,.5) }',
+    '<p class="faint">막 뒤의 글</p><div class="veil"><div class="box"><p class="faint">창의 글</p><div class="note"><p>일부만 덮인 글</p><div class="haze"></div></div></div></div>',
+  ),
+  // 둘째 단추는 포커스가 이 줄에 있을 때만 있다.
+  '/design-brief': page(
+    '',
+    `<div id=row><button>줄</button></div><button>끝</button><script>
+    row.addEventListener('focusin', () => row.children[1] || row.append(Object.assign(document.createElement('button'), { textContent: '잠깐' })))
+    row.addEventListener('focusout', (e) => row.contains(e.relatedTarget) || row.children[1]?.remove())</script>`,
+  ),
   '/design-stops': page('', Array.from({ length: 60 }, (_, i) => `<button>단추 ${i}</button>`).join('')),
   '/design-many': page('', Array.from({ length: 5100 }, (_, i) => `<i>${i}</i> `).join('')),
 }

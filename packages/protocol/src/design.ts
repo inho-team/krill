@@ -55,7 +55,7 @@ export type Measured = {
   document: { width: number; client: number; wide: string[] }
   nodes: MeasuredNode[]
   focus: MeasuredFocus[]
-  /** 재지 못한 틀·canvas·요소의 수. focus는 끝까지 가지 못했다는 뜻이다. */
+  /** 재지 못한 틀·canvas·요소의 수. focus는 다 보지 못했다는 뜻이다. */
   skipped: { frames: number; canvas: number; nodes: number; focus: boolean }
 }
 
