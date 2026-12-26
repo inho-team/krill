@@ -1,16 +1,18 @@
-// Pitter 데몬이 launchd로 띄우는 화면 앱. 데몬의 소켓에 붙어 화면을 보내고 입력을 넣는다.
-// 포트를 열지 않고, 소켓이 닫히면 눌린 키를 떼고 끝난다. 다시 띄우는 일은 데몬이 한다.
+// The screen app that the Pitter daemon starts through launchd. It connects to the daemon's socket, sends the screen
+// and injects input.
+// It opens no port, and when the socket closes it releases pressed keys and exits. Restarting it is the daemon's job.
 import AppKit
 import IOKit.pwr_mgt
 import KrillScreenCore
 
-/// 화면 내용, 입력, 토큰은 넘기지 않는다.
+/// Never pass screen contents, input or tokens.
 func log(_ line: String) {
   let time = Date().formatted(.iso8601)
   FileHandle.standardError.write(Data("\(time) krill-screen: \(line)\n".utf8))
 }
 
-/// launchd가 이어 쓰는 기록 파일이 커졌으면 비운다. 앱이 자주 새로 뜨므로 뜰 때만 본다.
+/// Empties the log file launchd appends to once it has grown large. The app restarts often, so this is checked only at
+/// startup.
 private func trimLog() {
   var info = stat()
   guard fstat(STDERR_FILENO, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size > 1_000_000 else { return }
@@ -32,19 +34,19 @@ private struct Hello: Encodable {
   let height: Int
 }
 
-/// 소켓, 캡처, 입력을 잇는다. 모든 상태는 queue에서만 만진다.
+/// Connects the socket, capture and input. All state is touched only on queue.
 final class ScreenApp: NSObject, NSApplicationDelegate, @unchecked Sendable {
   private let queue = DispatchQueue(label: "dev.krill.screen", qos: .userInteractive)
-  /// 시작하기 전에는 바뀔 수 있고, 캡처를 시작하면 바뀌지 않는다(바뀌면 끝난다).
+  /// May change before the start, but not once capture has started (the app exits if it does).
   private var display = Display.main()
   private var injector: Injector
   private let link: Link
   private let token: String
   private var input = InputState()
   private var capture: Capture?
-  /// 모니터가 켜지기를 기다리는 중.
+  /// Waiting for the display to turn on.
   private var wake: DisplayWait<Display>?
-  /// 캡처를 시작하기 전에 온 hold도 잃지 않게 둔다.
+  /// Keeps a hold that arrives before capture starts, so it is not lost.
   private var held = false
   private var activity: NSObjectProtocol?
   private var signals: [DispatchSourceSignal] = []
@@ -74,12 +76,12 @@ final class ScreenApp: NSObject, NSApplicationDelegate, @unchecked Sendable {
     do {
       try link.send(json: Auth(token: token))
     } catch {
-      return finish("데몬에 보낼 인사를 만들지 못했다")
+      return finish("could not create the hello for the daemon")
     }
     sayHello()
   }
 
-  /// 모니터가 꺼져 있으면 크기가 0일 수 있다. 시작할 때 달라졌으면 다시 보낸다.
+  /// The size may be 0 while the display is off. If it differs at the start, this is sent again.
   private func sayHello() {
     do {
       try link.send(
@@ -87,7 +89,7 @@ final class ScreenApp: NSObject, NSApplicationDelegate, @unchecked Sendable {
           screen: CGPreflightScreenCaptureAccess(), input: AXIsProcessTrusted(), width: display?.width ?? 0,
           height: display?.height ?? 0))
     } catch {
-      finish("데몬에 보낼 인사를 만들지 못했다")
+      finish("could not create the hello for the daemon")
     }
   }
 
@@ -106,16 +108,16 @@ final class ScreenApp: NSObject, NSApplicationDelegate, @unchecked Sendable {
 
   private func start() {
     guard capture == nil, wake == nil else { return }
-    // 앞의 앱이 누른 채 죽고 보던 사람이 나갔으면 뗄 사람이 없다.
+    // If the previous app died while holding keys and the viewer left, nobody else will release them.
     injector.post(input.releaseLeftover(keys: Pressed.modifiers(), buttons: Pressed.buttons()))
-    // 보는 동안 모니터가 저절로 꺼지지 않게 한다. 앱이 끝나면 풀린다.
-    // 창이 없는 앱이라 그냥 두면 macOS가 타이머와 처리를 늦출 수 있다.
+    // Keeps the display from turning off by itself while someone is watching. Released when the app exits.
+    // The app has no window, so otherwise macOS may delay its timers and processing.
     activity = ProcessInfo.processInfo.beginActivity(
-      options: [.userInitiated, .latencyCritical, .idleDisplaySleepDisabled], reason: "화면 보내기")
+      options: [.userInitiated, .latencyCritical, .idleDisplaySleepDisabled], reason: "Sending the screen")
     wake = DisplayWait(from: uptime(), asleep: awakeDisplay() == nil)
     var id = IOPMAssertionID(0)
     let status = IOPMAssertionDeclareUserActivity("krill Screen" as CFString, kIOPMUserActiveLocal, &id)
-    if status != kIOReturnSuccess { log("모니터를 깨우지 못했다(\(status))") }
+    if status != kIOReturnSuccess { log("could not wake the display (\(status))") }
     waitForDisplay()
   }
 
@@ -123,7 +125,7 @@ final class ScreenApp: NSObject, NSApplicationDelegate, @unchecked Sendable {
     guard !finished, wake != nil else { return }
     switch wake!.look(awakeDisplay(), at: uptime()) {
     case .wait: queue.asyncAfter(deadline: .now() + 0.1) { self.waitForDisplay() }
-    case .timeout: finish("모니터가 켜지지 않았거나 찾지 못했다")
+    case .timeout: finish("the display did not turn on or was not found")
     case .ready(let found):
       wake = nil
       startCapture(found)
@@ -143,40 +145,40 @@ final class ScreenApp: NSObject, NSApplicationDelegate, @unchecked Sendable {
     capture.start()
   }
 
-  /// 눌린 것을 모두 떼고 끝난다. reason이 있으면 실패로 끝난다.
+  /// Releases everything pressed and exits. With a reason, it exits as a failure.
   private func finish(_ reason: String? = nil) {
     guard !finished else { return }
     finished = true
     injector.post(input.releaseAll())
     if let reason { log(reason) }
-    // 바로 끝나면 방금 넣은 떼기 입력이 전달되지 않을 수 있다.
+    // If it exits right away, the release input just posted may not be delivered.
     queue.asyncAfter(deadline: .now() + 0.05) { exit(reason == nil ? 0 : 1) }
   }
 
-  // ── NSApplicationDelegate(메인 스레드) ──
+  // ── NSApplicationDelegate (main thread) ──
 
-  /// 로그아웃이나 종료 요청. 끝내는 일은 finish가 한다.
+  /// A logout or quit request. finish does the exiting.
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     queue.async { self.finish() }
     return .terminateLater
   }
 
-  /// Dock 크기처럼 주 모니터와 상관없는 변화에도 불리므로 실제로 달라졌을 때만 끝난다.
-  /// 캡처하기 전이면 끝나지 않는다. 시작할 때 모니터를 다시 찾는다.
+  /// Also called for changes unrelated to the main display, such as the Dock size, so exit only when it really changed.
+  /// Before capture it does not exit. The display is looked up again at the start.
   func applicationDidChangeScreenParameters(_ notification: Notification) {
     queue.async {
-      if self.capture != nil, Display.main() != self.display { self.finish("모니터 구성이 바뀌었다") }
+      if self.capture != nil, Display.main() != self.display { self.finish("the display configuration changed") }
     }
   }
 }
 
-/// macOS의 허용 안내를 띄운다. 허용은 사용자가 직접 한다.
+/// Shows the macOS permission prompts. The user grants them.
 private func requestPermissions() {
   _ = CGRequestScreenCaptureAccess()
   _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
 }
 
-/// 켜져 있는 주 모니터.
+/// The main display, if it is on.
 private func awakeDisplay() -> Display? { Display.main().flatMap { CGDisplayIsAsleep($0.id) == 0 ? $0 : nil } }
 
 private func uptime() -> Double { ProcessInfo.processInfo.systemUptime }
@@ -188,13 +190,13 @@ private func quit(_ reason: String) -> Never {
 
 trimLog()
 private let arguments = CommandLine.arguments
-guard arguments.count == 3, arguments[1] == "--dir" else { quit("사용법: krill-screen --dir <데이터 폴더>") }
+guard arguments.count == 3, arguments[1] == "--dir" else { quit("usage: krill-screen --dir <data folder>") }
 private let dir = URL(filePath: arguments[2], directoryHint: .isDirectory)
 guard let token = try? String(contentsOf: dir.appending(path: "screen-token"), encoding: .utf8) else {
-  quit("화면 토큰을 읽지 못했다")
+  quit("could not read the screen token")
 }
 
-// 화면 캡처와 모니터 변화 알림에는 앱 실행 루프가 필요하다.
+// Screen capture and display change notifications need the app run loop.
 private let app = ScreenApp(dir: dir, token: token)
 NSApplication.shared.setActivationPolicy(.accessory)
 NSApplication.shared.delegate = app

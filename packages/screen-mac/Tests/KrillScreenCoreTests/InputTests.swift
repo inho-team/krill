@@ -9,8 +9,8 @@ final class InputTests: XCTestCase {
     XCTAssertEqual(Keys.virtualKey("Enter"), 36)
     XCTAssertEqual(Keys.virtualKey("MetaLeft"), 55)
     XCTAssertEqual(Keys.virtualKey("Lang1"), 104)
-    XCTAssertNil(Keys.virtualKey("없는 키"))
-    // 한 식으로 더하면 느린 컴파일러가 형을 추론하지 못한다.
+    XCTAssertNil(Keys.virtualKey("NoSuchKey"))
+    // Added up in one expression, a slow compiler cannot infer the type.
     let sides: [String] = ["Shift", "Control", "Alt", "Meta"]
     let numpad: [String] = ["Decimal", "Multiply", "Add", "Divide", "Enter", "Subtract", "Equal"]
     var added: [String] = ["Delete", "Home", "End", "PageUp", "PageDown", "CapsLock", "Lang2"]
@@ -19,7 +19,7 @@ final class InputTests: XCTestCase {
     for key in sides { added += ["\(key)Left", "\(key)Right"] }
     for key in numpad { added.append("Numpad\(key)") }
     for code in added { XCTAssertNotNil(Keys.virtualKey(code), code) }
-    XCTAssertEqual(Set(Keys.codes.values).count, Keys.codes.count, "두 키가 같은 값을 쓰지 않는다")
+    XCTAssertEqual(Set(Keys.codes.values).count, Keys.codes.count, "no two keys share a value")
   }
 
   func testKeyFlags() {
@@ -35,10 +35,10 @@ final class InputTests: XCTestCase {
     XCTAssertEqual(
       state.apply(.key(code: "Numpad1", down: true, mods: 0)), [.key(83, down: true, flags: .maskNumericPad)])
     XCTAssertEqual(state.apply(.key(code: "BrowserBack", down: true, mods: 0)), [])
-    // 앞의 앱이 누른 채 죽었을 수 있다.
+    // The previous app may have died while holding it.
     XCTAssertEqual(
       state.apply(.key(code: "ShiftLeft", down: false, mods: 8)), [.key(56, down: false, flags: .maskCommand)],
-      "누른 적을 모르는 키도 뗀다")
+      "also releases keys we never saw pressed")
     XCTAssertEqual(state.apply(.key(code: "BrowserBack", down: false, mods: 0)), [])
   }
 
@@ -52,7 +52,7 @@ final class InputTests: XCTestCase {
       ])
     let move: [Action] = [.mouse(.move, .left, x: 0, y: 0, clicks: 1, flags: [])]
     XCTAssertEqual(
-      state.apply(.pointer(x: 0, y: 0, buttons: 0, clicks: 1), pressed: 1), move, "그 뒤에 눌린 것은 앞에 앉은 사람의 것이다")
+      state.apply(.pointer(x: 0, y: 0, buttons: 0, clicks: 1), pressed: 1), move, "anything pressed later belongs to the person at the Mac")
 
     var clean = InputState()
     XCTAssertEqual(clean.apply(.pointer(x: 0, y: 0, buttons: 0, clicks: 1), pressed: 0), move)
@@ -69,19 +69,19 @@ final class InputTests: XCTestCase {
     XCTAssertEqual(
       state.releaseLeftover(keys: [56, 55], buttons: 2),
       [.key(56, down: false, flags: []), .key(55, down: false, flags: []), .buttonUp(.right)])
-    // 이 앱이 누른 것은 사용자가 누르고 있는 것이다.
+    // What this app pressed is being held by the user.
     _ = state.apply(.key(code: "ShiftLeft", down: true, mods: 1))
     _ = state.apply(.pointer(x: 0, y: 0, buttons: 1, clicks: 1))
     XCTAssertEqual(state.releaseLeftover(keys: [56], buttons: 3), [.buttonUp(.right)])
     XCTAssertEqual(state.releaseAll().count, 2)
-    XCTAssertFalse(Keys.modifiers.contains(57), "CapsLock은 눌린 것이 아니라 켜진 것이다")
+    XCTAssertFalse(Keys.modifiers.contains(57), "CapsLock is on, not held down")
     XCTAssertEqual(Keys.modifiers.count, 8)
   }
 
   func testReleaseAll() {
     var state = InputState()
     _ = state.apply(.key(code: "KeyA", down: true, mods: 0))
-    _ = state.apply(.key(code: "KeyA", down: true, mods: 0))  // 누르고 있으면 거듭 온다
+    _ = state.apply(.key(code: "KeyA", down: true, mods: 0))  // repeats while held
     _ = state.apply(.key(code: "ShiftLeft", down: true, mods: 1))
     _ = state.apply(.pointer(x: 0.5, y: 0.25, buttons: 1, clicks: 1))
     XCTAssertEqual(
@@ -142,10 +142,10 @@ final class InputTests: XCTestCase {
     XCTAssertEqual(state.apply(.text("")), [])
     let long = String(repeating: "a", count: 45)
     XCTAssertEqual(state.apply(.text(long)), [20, 20, 5].map { .text(String(repeating: "a", count: $0)) })
-    // 20번째 자리에 걸린 이모지는 다음 묶음으로 넘긴다.
+    // An emoji that straddles position 20 moves to the next chunk.
     let emoji = String(repeating: "a", count: 19) + "👍🏽b"
     XCTAssertEqual(state.apply(.text(emoji)), [.text(String(repeating: "a", count: 19)), .text("👍🏽b")])
-    // 한 글자가 한도보다 길면 글자는 나누되 서로게이트 쌍은 나누지 않는다.
+    // A character longer than the limit is split, but surrogate pairs are not.
     let cluster = "e" + String(repeating: "\u{1D165}", count: 15)
     XCTAssertEqual(cluster.count, 1)
     let parts = state.apply(.text(cluster)).map { action -> String in
