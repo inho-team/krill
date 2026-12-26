@@ -795,7 +795,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     >
       {
         <div className="ch-top titlebar">
-          <label>
+          <label className="field-box" data-fill="">
             <SearchIcon size={17} />
             <input
               type="search"

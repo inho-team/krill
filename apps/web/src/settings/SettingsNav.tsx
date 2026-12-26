@@ -212,7 +212,7 @@ export function SettingsNav({
   }
   return (
     <>
-      <label className="settings-search">
+      <label className="settings-search field-box">
         <SearchIcon size={15} />
         <input
           ref={input}

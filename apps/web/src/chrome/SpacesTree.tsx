@@ -168,7 +168,7 @@ export function SpacesTree({
     <>
       {hosts.length > 0 && (
         <div className="space-tools">
-          <label>
+          <label className="field-box" data-fill="">
             <SearchIcon size={14} />
             <input
               type="search"

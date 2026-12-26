@@ -177,8 +177,9 @@
 .sc-tools nav {
   flex-shrink: 0;
 }
-.sc-tools .ui-input {
+.kr .sc-tools .ui-input {
   flex: 1;
+  height: 36px;
 }
 .kr .sc .sc-tools button {
   white-space: nowrap;

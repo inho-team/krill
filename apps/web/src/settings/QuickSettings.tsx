@@ -99,7 +99,7 @@ function Commands({ store, host }: { store: PitterStore; host: HostSummary }) {
   }
   return (
     <>
-      <label className="quick-query">
+      <label className="quick-query field-box">
         <Search size={14} />
         <input
           type="search"

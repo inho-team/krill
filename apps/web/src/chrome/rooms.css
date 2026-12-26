@@ -129,9 +129,6 @@
   background: var(--surface);
   padding: 12px 14px;
 }
-.room-compose:focus-within {
-  border-color: var(--accent);
-}
 .room-compose textarea {
   width: 100%;
   height: 60px;
@@ -243,7 +240,7 @@
 .kr .room-compose textarea:focus-visible {
   outline: none;
 }
-.kr .room-compose:focus-within {
+.kr .room-compose:has(textarea:focus) {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
 }
