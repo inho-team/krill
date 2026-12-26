@@ -189,6 +189,8 @@ export type ConnectionAnswer = z.infer<typeof ConnectionAnswer>
 /** 열기와 답하기의 결과. */
 export const ConnectionResult = z.discriminatedUnion('state', [
   z.object({ state: z.literal('opened'), terminal: ConnectionTerminal }).strict(),
+  /** 파일용 연결이 열렸다. home은 처음 보일 폴더다. */
+  z.object({ state: z.literal('files'), connectionId: Id, home: z.string() }).strict(),
   z.object({ state: z.literal('host_key'), question: HostKeyQuestion }).strict(),
   z.object({ state: z.literal('prompt'), prompt: ConnectionPrompt }).strict(),
   z.object({ state: z.literal('failed'), connectionId: Id, failure: ConnectionFailure, message: z.string() }).strict(),
@@ -197,4 +199,7 @@ export const ConnectionResult = z.discriminatedUnion('state', [
 export type ConnectionResult = z.infer<typeof ConnectionResult>
 
 /** 연결 목록이나 열린 터미널이 바뀌었다. 무엇이 있는지는 화면이 다시 읽는다(운영 터미널은 폰에 감춘다). */
-export type ConnectionServerMessage = { v: 1; type: 'connections.changed' }
+export type ConnectionServerMessage =
+  | { v: 1; type: 'connections.changed' }
+  /** 전송 목록이나 진행이 바뀌었다. 폰은 잠금을 풀어야 읽으므로 내용은 싣지 않는다. */
+  | { v: 1; type: 'transfers.changed' }

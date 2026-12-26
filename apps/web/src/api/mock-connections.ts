@@ -8,6 +8,8 @@ import type {
 } from '@pitter/protocol'
 import { ApiFailure } from './client.js'
 import type { ConnectionsClient } from './connections.js'
+import { createMockRemoteFiles } from './mock-remote-files.js'
+import type { RemoteFilesClient } from './remote-files.js'
 import { sshHostOf } from './terminal-id.js'
 
 const NONE = { password: false, privateKey: false, passphrase: false }
@@ -49,7 +51,7 @@ export function createMockConnections(
   emit: (m: ServerMessage) => void,
   admin: <T>(run: () => T) => Promise<T> = async (run) => run(),
   first: Connection[] = MOCK_CONNECTIONS,
-): { client: ConnectionsClient; closed(terminalId: string): void } {
+): { client: ConnectionsClient; files: RemoteFilesClient; closed(terminalId: string): void } {
   let connections = first
   let terminals: ConnectionTerminal[] = []
   let seq = 0
@@ -70,6 +72,22 @@ export function createMockConnections(
     terminals = [...terminals, terminal]
     changed()
     return { state: 'opened', terminal }
+  }
+  let asked: (() => ConnectionResult) | undefined
+  /** 물을 것을 다 물은 뒤에 done을 부른다. */
+  const start = (id: string, done: () => ConnectionResult): ConnectionResult => {
+    const c = find(id)
+    if (c.id === 'c-down') return { state: 'failed', connectionId: id, failure: 'timeout', message: '답이 없다' }
+    if (c.id === 'c-moved' && !trusted.has(id))
+      return {
+        state: 'host_key',
+        question: { kind: 'changed', connectionId: id, seen: key('B'), previous: key('A') },
+      }
+    if (c.id !== 'c-prod') return done()
+    if (!trusted.has(id)) return { state: 'host_key', question: { kind: 'first', connectionId: id, seen: key('C') } }
+    asked = done
+    const prompts = [{ prompt: '', echo: false }]
+    return { state: 'prompt', prompt: { attempt: 'mock', connectionId: id, kind: 'passphrase', prompts } }
   }
   const client: ConnectionsClient = {
     snapshot: async () => ({ connections, terminals }),
@@ -104,26 +122,15 @@ export function createMockConnections(
         terminals = terminals.filter((x) => x.connectionId !== id)
         changed()
       }),
-    open: async (id) => {
-      const c = find(id)
-      if (c.id === 'c-down') return { state: 'failed', connectionId: id, failure: 'timeout', message: '답이 없다' }
-      if (c.id === 'c-moved' && !trusted.has(id))
-        return {
-          state: 'host_key',
-          question: { kind: 'changed', connectionId: id, seen: key('B'), previous: key('A') },
-        }
-      if (c.id !== 'c-prod') return opened(id)
-      if (!trusted.has(id)) return { state: 'host_key', question: { kind: 'first', connectionId: id, seen: key('C') } }
-      const prompts = [{ prompt: '', echo: false }]
-      return { state: 'prompt', prompt: { attempt: 'mock', connectionId: id, kind: 'passphrase', prompts } }
-    },
-    answer: async ({ answers }) => (answers ? opened('c-prod') : { state: 'canceled' }),
+    open: async (id) => start(id, () => opened(id)),
+    answer: async ({ answers }) => (answers && asked ? asked() : { state: 'canceled' }),
     trust: async (id, { accept }) => {
       if (accept) trusted.add(id)
     },
   }
   return {
     client,
+    files: createMockRemoteFiles(emit, start, (id) => find(id).production),
     closed: (terminalId) => {
       if (!terminals.some((x) => x.terminalId === terminalId)) return
       terminals = terminals.filter((x) => x.terminalId !== terminalId)

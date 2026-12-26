@@ -19,6 +19,8 @@ import type {
   SavedTask,
   SavedTool,
   SavedToolFiles,
+  SavedTransfer,
+  SavedTransferPlan,
 } from './records.js'
 
 // 테이블 이름은 아래 고정 목록에서만 받는다.
@@ -65,6 +67,8 @@ export function repositories(db: DatabaseSync) {
     connections: records<SavedConnection>(db, 'connections'),
     connectionSecrets: records<SavedSecrets>(db, 'connection_secrets'),
     connectionHostKeys: records<SavedHostKey>(db, 'connection_host_keys'),
+    transfers: records<SavedTransfer>(db, 'transfers'),
+    transferPlans: records<SavedTransferPlan>(db, 'transfer_plans'),
     knowledgeAnswers: records<SavedAnswer>(db, 'knowledge_answers'),
   }
 }

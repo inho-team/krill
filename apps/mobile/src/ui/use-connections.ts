@@ -34,3 +34,10 @@ export function useServerOf(hostId: string) {
   const { data } = useConnections(ssh)
   return ssh ? data?.connections.find((c) => c.id === connectionIdOf(hostId)) : undefined
 }
+
+/** 화면 머리에 늘 보일 서버와 자리. 운영 서버면 그것부터 적는다. */
+export function useServerSubtitle(id: string, path?: string): string {
+  const { data } = useConnections()
+  const c = data?.connections.find((x) => x.id === id)
+  return [c?.production && t('ssh.productionShort'), c?.name, path].filter(Boolean).join(' · ')
+}

@@ -5,6 +5,8 @@ import type { ConnectionFailure, ConnectionState, HostKey } from '@pitter/protoc
 import ssh2 from 'ssh2'
 import type { Client, ClientChannel, ConnectConfig } from 'ssh2'
 import { hostKeyOf, sameHostKey } from './host-key.js'
+import type { RemoteFiles } from './remote-files.js'
+import { SftpFiles } from './sftp-files.js'
 
 export type SshAuth =
   | { kind: 'password'; password: string }
@@ -242,6 +244,18 @@ export class SshLink extends EventEmitter<LinkEvents> {
       client.shell({ term, cols: size.cols, rows: size.rows }, (e, channel) => {
         if (e) reject(new SshFailure('network', '서버가 셸을 열어 주지 않았다', undefined, { cause: e }))
         else resolve(new SshShell(channel))
+      })
+    })
+  }
+
+  /** 파일용 채널을 연다. 셸과 같은 연결을 쓴다. */
+  openFiles(): Promise<RemoteFiles> {
+    const client = this.client
+    if (!client || this.current !== 'open') return Promise.reject(new SshFailure('lost', '연결이 열려 있지 않다'))
+    return new Promise((resolve, reject) => {
+      client.sftp((e, sftp) => {
+        if (e) reject(new SshFailure('network', '서버가 파일 기능(SFTP)을 열어 주지 않았다', undefined, { cause: e }))
+        else resolve(new SftpFiles(sftp))
       })
     })
   }

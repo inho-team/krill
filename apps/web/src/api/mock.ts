@@ -1658,6 +1658,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     video: createMockVideo(emit),
     knowledge: createMockKnowledge(emit, (id) => heldNames.get(id), admin),
     connections: connections.client,
+    remoteFiles: connections.files,
     logs: mockLogs(),
     machine: mockMachine(),
     workflows: {

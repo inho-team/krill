@@ -22,6 +22,20 @@ function sceneAgain(tab: Extract<Tab, { kind: 'scene' }>, scenes: PitterState['s
   return scene && { ...tab, title: scene.versions.at(-1)!.title, fresh: false }
 }
 
+/** 지운 연결의 파일 탭과 이미 다시 연 탭은 되살리지 않는다. */
+function filesAgain(tab: Extract<Tab, { kind: 'files' | 'remote-file' }>, s: PitterState): Tab | undefined {
+  const at = (t: Tab) =>
+    t.kind === 'files' ? t.connectionId : t.kind === 'remote-file' && [t.connectionId, t.path].join()
+  return s.ssh.connections.some((c) => c.id === tab.connectionId) && !s.tabs.some((t) => at(t) === at(tab))
+    ? tab
+    : undefined
+}
+
+function viewAgain(tab: Extract<Tab, { kind: 'scene' | 'log' }>, s: PitterState): Tab | undefined {
+  if (tab.kind === 'scene') return sceneAgain(tab, s.scenes)
+  return s.tabs.some((t) => t.kind === 'log') ? undefined : tab
+}
+
 type Deps = {
   client: PitterClient
   get(): PitterState
@@ -108,8 +122,8 @@ export function createTabTools(d: Deps) {
       return tab.assistant || s.agents[hostId]?.some((a) => a.sessionId === sessionId) ? tab : undefined
     }
     if (tab.kind === 'space') return s.browserSpaces.some((x) => x.id === tab.spaceId) ? tab : undefined
-    if (tab.kind === 'log') return s.tabs.some((t) => t.kind === 'log') ? undefined : tab
-    if (tab.kind === 'scene') return sceneAgain(tab, s.scenes)
+    if ('connectionId' in tab) return filesAgain(tab, s)
+    if (tab.kind === 'log' || tab.kind === 'scene') return viewAgain(tab, s)
     return s.hosts.some((h) => h.id === tab.hostId) ? tab : undefined
   }
 

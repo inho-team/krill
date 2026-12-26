@@ -45,6 +45,8 @@ export type ApiErrorCode =
   | 'no_images'
   /** 그사이 다른 화면이 공간을 가져가 조작한다. */
   | 'elsewhere'
+  /** 저장한 서버의 파일 일. 까닭은 FileError의 failure에 있다. */
+  | 'file_failed'
   /** 원격 관리 잠금. locked는 풀고 다시 부르면 된다. */
   | 'locked'
   | 'pin_not_set'

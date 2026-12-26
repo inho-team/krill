@@ -133,6 +133,9 @@ function Screens({ paired, wide }: { paired: boolean; wide: boolean }) {
         <Stack.Screen name="knowledge/[topic]" />
         <Stack.Screen name="source/[id]" />
         <Stack.Screen name="connections" />
+        <Stack.Screen name="server-files/[id]" />
+        <Stack.Screen name="server-edit/[id]" />
+        <Stack.Screen name="transfers/[id]" />
         <Stack.Screen name="workflow/[id]" />
         <Stack.Screen name="workflow-edit/[id]" />
         <Stack.Screen name="new-workflow" />

@@ -47,7 +47,14 @@ export function ConnectionsPanel({ store, onOpened, onMenu }: Props) {
   }
   const items = (c: Connection): MenuItem[] => [
     { label: t('ssh.newTerminal'), run: () => open(c.id) },
-    { label: t('ssh.edit'), run: () => store.editConnection({ id: c.id }) },
+    {
+      label: t('rf.open'),
+      run: () => {
+        onOpened()
+        store.openFilesTab(c.id)
+      },
+    },
+    { label: t('ssh.edit'), line: true, run: () => store.editConnection({ id: c.id }) },
     { label: t('ssh.remove'), danger: true, line: true, run: () => setRemoving(c) },
   ]
   return (

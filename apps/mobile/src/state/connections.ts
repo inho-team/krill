@@ -68,12 +68,14 @@ export type OpenStep =
   /** 컴퓨터에 닿지 못했거나 컴퓨터가 요청을 거절했다. */
   | { kind: 'problem'; error: RequestFailed; expired: boolean }
   | { kind: 'opened'; terminal: ConnectionTerminal }
+  /** 파일을 볼 수 있다. home은 처음 보일 폴더다. */
+  | { kind: 'files'; home: string }
   | { kind: 'canceled' }
 
 /** 처음 그릴 크기. 터미널 화면이 붙으면 그 화면의 크기로 바뀐다. */
 const SIZE = { cols: 80, rows: 24 }
 
-/** 서버 하나에 붙어 셸을 여는 일. 묻는 말이 끝날 때까지 컴퓨터와 여러 번 주고받는다. */
+/** 서버 하나에 붙어 셸이나 파일을 여는 일. 묻는 말이 끝날 때까지 컴퓨터와 여러 번 주고받는다. */
 export class ServerOpening {
   step: OpenStep = { kind: 'working' }
   private readonly listeners = new Set<() => void>()
@@ -90,6 +92,8 @@ export class ServerOpening {
     private readonly unlock: Unlock,
     /** 열린 터미널이 있어도 새로 연다. */
     private readonly fresh = false,
+    /** 셸 대신 파일을 연다. */
+    private readonly openFiles?: (id: string) => Promise<ConnectionResult>,
   ) {}
 
   readonly subscribe = (fn: () => void): (() => void) => {
@@ -134,6 +138,7 @@ export class ServerOpening {
   }
 
   private async open(): Promise<ConnectionResult> {
+    if (this.openFiles) return this.openFiles(this.id)
     const token = this.unlock.token()
     if (this.hidden && token && !this.fresh) {
       const { terminals } = await this.api.snapshot(token)
@@ -163,6 +168,7 @@ export class ServerOpening {
     // 닫은 뒤에 온 물음에는 답할 화면이 없다. 그 뒤에 열린 셸은 목록에 보인다.
     if (this.left) return r.state === 'prompt' ? this.giveUp(r.prompt.attempt) : undefined
     if (r.state === 'opened') this.show({ kind: 'opened', terminal: r.terminal })
+    else if (r.state === 'files') this.show({ kind: 'files', home: r.home })
     else if (r.state === 'prompt') this.show({ kind: 'prompt', prompt: r.prompt })
     else if (r.state === 'host_key') this.show({ kind: 'host_key', question: r.question })
     else if (r.state === 'failed') this.show({ kind: 'failed', connectionId: r.connectionId, failure: r.failure })

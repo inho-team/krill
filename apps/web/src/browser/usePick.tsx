@@ -76,7 +76,7 @@ function useMarks(
     marked.current = marks.length > 0
     // 번호를 붙이지 못해도 메모는 남는다.
     marking.current = api.mark(pageId, marks).catch(() => {})
-  }, [api, can, pageId, covered, page?.loading, marks, turn])
+  }, [api, can, pageId, covered, page?.loading, page?.loads, marks, turn])
   useEffect(
     () => () => {
       if (marked.current && pageId !== undefined) void api.mark(pageId, []).catch(() => {})

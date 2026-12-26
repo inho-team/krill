@@ -57,6 +57,7 @@ import { mountReviewRoutes, type ReviewDeps } from '../git/review-routes.js'
 import { mountMachineRoutes } from '../hosts/machine-routes.js'
 import { mountWorktreeRoutes } from '../git/worktree-routes.js'
 import { mountConnectionRoutes } from '../connections/connection-routes.js'
+import { mountRemoteFileRoutes, type FileServices } from '../connections/remote-file-routes.js'
 import type { ConnectionsStore } from '../connections/connections-store.js'
 import type { SshTerminals } from '../connections/ssh-terminals.js'
 import type { WorktreeService } from '../git/worktree-service.js'
@@ -138,7 +139,7 @@ export type ExternalOptions = {
   /** 지식. 폰에서는 지우기와 AI 전송 바꾸기만 관리 잠금 뒤에 둔다. */
   knowledge?: KnowledgeService
   /** 연결 목록과 SSH 터미널. 폰에서 고치기와 운영 연결은 관리 잠금 뒤에 둔다. */
-  connections?: { store: ConnectionsStore; terminals: SshTerminals }
+  connections?: { store: ConnectionsStore; terminals: SshTerminals; files: FileServices }
   /** 외부 포트용 WebSocket 처리기를 만든다(기기 쿠키 인증, 외부 출처만). */
   createWs(authorize: (req: IncomingMessage) => WsIdentity | undefined, origins: () => string[]): WsHandler
   /** 외부 로컬 포트. 기본 47801, 0이면 빈 포트. */
@@ -360,11 +361,14 @@ export class ExternalAccess {
       })
     }
     if (computer) mountComputerRoutes(app, computer)
-    if (connections)
-      mountConnectionRoutes(app, connections.store, connections.terminals, {
-        unlocked: (c) => this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)),
+    if (connections) {
+      const phone = {
+        unlocked: (c: Context) => this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)),
         deviceOf,
-      })
+      }
+      mountConnectionRoutes(app, connections.store, connections.terminals, phone)
+      mountRemoteFileRoutes(app, connections.files, phone)
+    }
     if (this.opts.webRoot) {
       // 설치한 앱(PWA)이 새 빌드를 바로 받도록 서비스 워커·매니페스트는 매번 확인하게 한다.
       // 화면 껍데기(HTML, SPA 대체 응답 포함)도 HTTP 캐시에 남지 않게 한다.

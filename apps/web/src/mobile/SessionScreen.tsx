@@ -36,6 +36,8 @@ export function SessionScreen({ store, onBack, onNewTab, renderTab }: Props) {
       !active ||
       active.kind === 'log' ||
       active.kind === 'scene' ||
+      active.kind === 'files' ||
+      active.kind === 'remote-file' ||
       active.kind === 'browser' ||
       active.kind === 'space' ||
       active.kind === 'screen'

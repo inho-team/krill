@@ -37,7 +37,10 @@ export async function start(
             return args[0] === 'status' ? JSON.stringify({ Self: { DNSName: 'mac.tail1.ts.net.' } }) : ''
           },
   })
-  onTestFinished(() => server.close())
+  /** 시험 도중에 끈다. 여러 번 불러도 한 번만 끈다. */
+  let stopped: Promise<void> | undefined
+  const stop = () => (stopped ??= server.close())
+  onTestFinished(stop)
   const local = (path: string, init: RequestInit = {}) =>
     fetch(`${server.url}${path}`, {
       ...init,
@@ -47,7 +50,7 @@ export async function start(
     const r = await local('/api/v1/remote', { method: 'PATCH', body: JSON.stringify({ enabled: true }) })
     return (await r.json()) as RemoteStatus
   }
-  return { server, runs, local, enable, fake }
+  return { server, stop, runs, local, enable, fake }
 }
 
 export async function pair(t: Awaited<ReturnType<typeof start>>, ext: string, headers: Record<string, string> = {}) {
