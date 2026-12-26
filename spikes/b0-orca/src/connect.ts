@@ -18,13 +18,13 @@ export class OrcaRpcError extends Error {
 let latchConfigured = false
 function ensureLatch(): void {
   if (!latchConfigured) {
-    // orca 프로필이 아니라 krill-b0 폴더에 E2EE v2 호스트 기록을 둔다.
+    // Keep the E2EE v2 host records in the krill-b0 folder, not in the orca profile.
     orca.configureRemoteRuntimeE2EEV2HostLatch(defaultB0Home())
     latchConfigured = true
   }
 }
 
-/** krill-b0이 보내는 client capability. 에이전트 세션 탐침은 Task 5에서 넓힌다. */
+/** Client capabilities krill-b0 sends. The agent session probe widens them in Task 5. */
 export const B0_CLIENT_CAPABILITIES: readonly string[] = []
 
 export async function callRaw(
@@ -68,7 +68,7 @@ export async function pairFromCode(
   kind: B0Host['pairingKind']
 ): Promise<B0Host> {
   const offer = orca.parsePairingCode(code)
-  if (!offer) throw new Error('페어링 코드를 읽을 수 없다(orca://pair?... 형식이어야 한다).')
+  if (!offer) throw new Error('Cannot read the pairing code (it must have the form orca://pair?...).')
   const first = orca.pairedRuntimeConnectionFromOffer(offer)
   const status = await callRaw(first, 'status.get', undefined)
   if (!status.ok) {
@@ -81,7 +81,7 @@ export async function pairFromCode(
     hostCapabilities: capabilities
   })
   const exchanged = orca.parsePairingCode(exchangedCode)
-  if (!exchanged) throw new Error('교환한 페어링 코드를 읽을 수 없다.')
+  if (!exchanged) throw new Error('Cannot read the exchanged pairing code.')
   const host: B0Host = {
     name,
     connection: orca.pairedRuntimeConnectionFromOffer(exchanged),

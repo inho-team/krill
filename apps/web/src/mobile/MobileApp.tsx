@@ -3,7 +3,7 @@ import { usePitterSettings } from '../settings/SettingsProvider.js'
 import type { WhoAmI } from '@pitter/protocol'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { worktreeTitle } from '../App.js'
-import { screenHosts, usePitter, type PitterStore, type Tab, type WorktreeRef } from '../api/store.js'
+import { screenHosts, usePitter, type PitterStore, type PaneTab, type WorktreeRef } from '../api/store.js'
 import { Notices } from '../chrome/Notices.js'
 import { useI18n, type Lang } from '../i18n/index.js'
 import { AdminScreen, type AdminKind } from './AdminScreen.js'
@@ -23,19 +23,20 @@ import { browserPushEnv } from '../pwa/push.js'
 import { NewWorktreeDialog, type RepoAt } from '../worktree/NewWorktreeDialog.js'
 import { RemoveWorktreeDialog, type WorktreeAt } from '../worktree/RemoveWorktreeDialog.js'
 import { UI_FONT } from '../theme/fonts.js'
+import { useSessionTabs } from './session-tabs.js'
 
 export type MobileAppProps = {
   store: PitterStore
   who: WhoAmI | undefined
   lang: Lang
   onLang(lang: Lang): void
-  renderTab(tab: Tab, active: boolean): ReactNode
+  renderTab(tab: PaneTab, active: boolean): ReactNode
 }
 
 /** 폰 화면(5절, 390×844 기준). Spaces 탭 화면과 세션 화면을 오간다. */
 export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProps) {
   const { t } = useI18n()
-  const tabs = usePitter(store, (s) => s.tabs)
+  const tabs = useSessionTabs(store)
   const notices = usePitter(store, (s) => s.notices)
   const hosts = usePitter(store, (s) => s.hosts)
   const agents = usePitter(store, (s) => s.agents)

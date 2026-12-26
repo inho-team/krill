@@ -1,131 +1,131 @@
-# krill 명령·스킬 6-1단계: 채팅 시각화와 마크다운 설계
+# krill commands and skills, stage 6-1: chat visuals and Markdown
 
-- 날짜: 2026-12-20
-- 상태: 승인(사용자, 2026-12-20)
-- 앞 단계: [5단계 일 맡기기 설계](2026-12-20-krill-cli-tasks-design.md)
-- 다음: 6-2 컴퓨터 제어(따로 설계)
+- Date: 2026-12-20
+- Status: approved (user, 2026-12-20)
+- Previous stage: [stage 5 handing out work](2026-12-20-krill-cli-tasks-design.md)
+- Next: 6-2 computer control (separate design)
 
-## 의도
+## Intent
 
-에이전트가 답에 넣은 차트·다이어그램·표·시안을 krill 채팅에서 바로 본다. 글로 된 답도 제목, 목록, 표, 코드가 읽기 좋게 보인다. 맥 창과 폰에서 같다.
+See the charts, diagrams, tables and mockups an agent puts in an answer directly in the krill chat. Written answers also show headings, lists, tables and code in a readable way. The same in the Mac window and on the phone.
 
-지금은 둘 다 안 된다. krill 채팅은 답을 글자 그대로 보여 줘서 `**굵게**`와 `| 표 |`가 기호로 보이고, 그림 자리에는 `::orca-visual{file="…"}` 한 줄이 나온다.
+Neither works today. krill chat shows answers character by character, so `**bold**` and `| table |` appear as symbols, and in place of a visual there is one line, `::orca-visual{file="…"}`.
 
-## 접근 방식
+## Approach
 
-| 방법 | 판단 |
+| Method | Verdict |
 | --- | --- |
-| **A. orca가 이미 만들게 하는 그림을 krill이 읽어 보여 준다** | 선택(사용자). 에이전트는 하던 대로 하면 되고 새 스킬이 필요 없다. 예전 채팅의 그림도 파일이 남아 있으면 보인다. 터미널형 에이전트는 쓰지 못한다 |
-| B. krill 전용 스킬과 명령으로 그림을 올리게 한다 | orca 없이도 되고 터미널형도 쓴다. 그러나 저장소와 명령이 새로 필요하고, orca 앱에서는 그림이 보이지 않는다 |
+| **A. krill reads and shows the visuals orca already has agents make** | Chosen (user). Agents keep doing what they do, and no new skill is needed. Visuals in older chats also appear if their files remain. Terminal agents cannot use it |
+| B. Upload visuals with a krill-only skill and command | Works without orca, and terminal agents can use it. But it needs new storage and commands, and the visuals do not show in the orca app |
 
-나중에 B로 넓혀도 화면 부분은 그대로 쓴다.
+If this is widened to B later, the screen part is used as is.
 
-마크다운은 `react-markdown`, `remark-gfm`, `remark-cjk-friendly`를 쓴다. orca도 쓰는 조합이다. 직접 만들면 표와 중첩 목록의 예외가 많다. `remark-cjk-friendly`는 `**굵게**는`처럼 조사가 바로 붙는 한국어에서 굵은 글씨가 풀리지 않는 문제를 막는다.
+Markdown uses `react-markdown`, `remark-gfm` and `remark-cjk-friendly`, the combination orca also uses. Building it by hand means many edge cases in tables and nested lists. `remark-cjk-friendly` prevents bold from failing in Korean when a particle follows directly, as in `**굵게**는` (the word "bold" plus a topic particle).
 
-## 확인한 사실
+## Confirmed facts
 
-- orca는 채팅형 에이전트를 켤 때 시각화 스킬과 그 채팅 전용 폴더(`ORCA_CHAT_SCRATCH_DIR`)를 함께 준다. 에이전트는 그 폴더에 HTML을 쓰고, 답의 한 줄에 `::orca-visual{file="이름.html" title="제목"}`을 적는다.
-- `agentSession.readVisual`은 세션 ID와 파일 이름만 받아 그 채팅 폴더의 HTML을 준다. 512KB까지이고 폴더 밖과 심볼릭 링크는 거절한다. krill의 연결로 맥북, 맥미니, 파일서버에서 모두 호출된다(없는 파일로 물어 거절 응답까지 확인). 실제 그림은 아직 읽어 보지 않았다.
-- 그림 안의 로컬 이미지는 `agentSession.readVisualImage`로 따로 읽는다. 큰 이미지는 여러 번에 나눠 온다.
-- orca는 그림을 `sandbox="allow-scripts"` 틀에 띄우고 정책(CSP)으로 막는다. 외부 자원은 정한 주소 여섯 곳만 되고, 로컬 이미지를 쓰는 그림에서는 외부 자원과 그림의 스크립트를 모두 막는다.
-- krill 화면에는 CSP가 없다. 데스크톱 앱은 본 화면의 이동만 막고(`will-navigate`) 틀 안의 이동은 막지 않는다.
-- 채팅은 새 글이 올 때만 맨 아래로 내려간다. 그림이 늦게 떠서 높이가 늘면 아래로 따라가지 않는다.
+- When orca starts a chat agent, it gives it a visuals skill and a folder just for that chat (`ORCA_CHAT_SCRATCH_DIR`). The agent writes HTML in that folder and puts `::orca-visual{file="name.html" title="title"}` on a line of its answer.
+- `agentSession.readVisual` takes only a session ID and a file name and returns the HTML in that chat's folder. The limit is 512KB, and paths outside the folder and symbolic links are refused. It can be called over krill's connections on the local Mac, the remote Mac and the Windows host (confirmed up to the refusal by asking for a missing file). A real visual has not been read yet.
+- Local images inside a visual are read separately with `agentSession.readVisualImage`. Large images arrive in several parts.
+- orca shows a visual in a `sandbox="allow-scripts"` frame and restricts it with a policy (CSP). External resources are allowed only from six fixed addresses, and in visuals that use local images both external resources and the visual's own scripts are blocked.
+- krill's screens have no CSP. The desktop app blocks navigation only of the main screen (`will-navigate`) and not of frames inside it.
+- The chat scrolls to the bottom only when new text arrives. If a visual loads late and grows in height, it does not follow to the bottom.
 
-## 보이는 모습
+## How it looks
 
 ```text
- C  지난주 지연 시간입니다. 서울이 가장 빠릅니다.
+ C  Here is last week's latency. Seoul is the fastest.
 
-    지역별 지연 시간                         [새로 고침] [크게 보기]
+    Latency by region                         [Reload] [Expand]
     ┌──────────────────────────────────────────────────┐
-    │  ███████ 도쿄  82ms                               │
-    │  ███ 서울      31ms                               │
+    │  ███████ Tokyo 82ms                               │
+    │  ███ Seoul     31ms                               │
     └──────────────────────────────────────────────────┘
 
-    • 도쿄는 캐시가 꺼져 있습니다.
+    • The cache is off in Tokyo.
 ```
 
-### 그림
+### Visuals
 
-- 답에서 그 줄이 있던 자리에 뜬다. 너비는 답과 같고 높이는 내용에 맞춘다(80~4000px, 넘으면 틀 안에서 스크롤).
-- 제목이 없으면 파일 이름을 쓴다. 도구 단추는 제목 줄에 둔다.
-- **크게 보기**는 화면을 덮는 창으로 같은 그림을 띄운다. Esc나 닫기로 돌아온다.
-- **새로 고침**은 파일을 다시 읽는다. 에이전트가 같은 파일을 고쳤을 때 쓴다.
-- krill의 밝은·어두운 테마 색을 따르고, 테마를 바꾸면 그 자리에서 바뀐다.
-- 그림 속 링크를 누르면 채팅의 링크와 같은 방식으로 연다. 틀 자체는 다른 주소로 가지 않는다.
-- 답이 아직 쓰이는 중이면 그 줄이 끝난 뒤에 띄운다.
+- A visual appears where its line was in the answer. Its width matches the answer, and its height fits the content (80–4000px; beyond that it scrolls inside the frame).
+- Without a title, the file name is used. Tool buttons sit on the title row.
+- **Expand** shows the same visual in a window that covers the screen. Esc or Close returns.
+- **Reload** reads the file again. Use it when the agent changed the same file.
+- It follows krill's light and dark theme colors and changes in place when the theme changes.
+- Pressing a link in a visual opens it the same way as a link in the chat. The frame itself never goes to another address.
+- While the answer is still being written, the visual appears after its line is complete.
 
-보여 줄 수 없으면 그 자리에 이유를 한 줄로 쓴다.
+If it cannot be shown, one line in its place gives the reason.
 
-| 상황 | 글 |
+| Situation | Text |
 | --- | --- |
-| 파일이 없다 | 그림 파일이 없습니다. |
-| 너무 크거나 글 파일이 아니다 | 그림을 열 수 없습니다(너무 크거나 HTML이 아님). |
-| 기기 연결이 끊겼거나 읽지 못했다 | 그림을 읽지 못했습니다. `[다시 시도]` |
-| 한 답에 그림이 여덟 개를 넘는다 | 아홉째부터 "그림이 너무 많아 표시하지 않았습니다."와 파일 이름 |
-| 그 기기의 orca가 이 기능을 모른다 | 이 기기의 orca를 업데이트해야 볼 수 있습니다. |
+| The file is missing | The visual file is missing. |
+| It is too large or not a text file | This visual can't be opened (too large or not HTML). |
+| The device is disconnected or it could not be read | Couldn't read the visual. `[Try again]` |
+| An answer has more than eight visuals | From the ninth, "Too many visuals, so this one isn't shown." and the file name |
+| That device's orca does not know this feature | Update orca on this device to see it. |
 
-### 마크다운
+### Markdown
 
-- 에이전트의 답에만 적용한다. 사용자가 쓴 글, 도구 출력, 승인 글은 지금처럼 글자 그대로 보인다.
-- 제목, 굵게·기울임·취소선, 목록과 할 일 목록, 인용, 표, 구분선, 링크, 인라인 코드, 코드 블록을 꾸민다.
-- 답의 제목은 채팅에 맞게 작게 보인다. 줄바꿈 하나는 지금처럼 줄바꿈으로 보인다.
-- 넓은 표와 코드 블록은 그 안에서 옆으로 스크롤한다. 채팅 전체가 옆으로 밀리지 않는다.
-- 코드 블록에는 언어 이름과 **복사** 단추를 둔다.
-- 링크는 `http`와 `https`만 누를 수 있고 시스템 브라우저나 새 탭에서 연다. 나머지는 글자로 보인다.
-- 답에 든 HTML은 실행하지 않고 글자로 보인다. `![](주소)` 이미지는 불러오지 않고 링크로 보인다. 답을 보는 것만으로 외부에 요청이 나가지 않게 한다.
+- Applied only to agent answers. Text written by the user, tool output and approval text appear as plain characters, as now.
+- Formats headings, bold, italics, strikethrough, lists and task lists, quotes, tables, dividers, links, inline code and code blocks.
+- Headings in an answer are shown small to fit the chat. A single line break appears as a line break, as now.
+- Wide tables and code blocks scroll sideways inside themselves. The whole chat does not shift sideways.
+- Code blocks have the language name and a **Copy** button.
+- Only `http` and `https` links can be pressed, and they open in the system browser or a new tab. The rest appear as text.
+- HTML in an answer is not run and appears as text. `![](address)` images are not loaded and appear as links. Just viewing an answer must not send any request outside.
 
-## 만드는 방법
+## How it is built
 
 ```text
-orca ──답의 글──▶ orca-client: 글과 그림 자리로 나눔 ──▶ 서버 ──▶ 웹: 글은 마크다운, 그림은 격리된 틀
-     ◀─readVisual·readVisualImage── 서버 ◀──GET 그림── 웹
+orca ──answer text──▶ orca-client: splits into text and visuals ──▶ server ──▶ web: text as Markdown, visuals in an isolated frame
+     ◀─readVisual, readVisualImage── server ◀──GET visual── web
 ```
 
-- **orca-client:** `::orca-visual` 줄을 아는 곳은 여기뿐이다. 답을 `{글}`과 `{그림: 파일, 제목}`의 목록으로 나눈다. 코드 블록 안의 줄과 모양이 틀린 줄은 글로 둔다. 규칙은 orca의 MIT 코드를 가져오고 `NOTICE.md`에 적는다.
-- **protocol:** `AgentItem`에 `parts`를 더한다. `text`는 그대로 남겨 알림과 다른 화면이 쓰던 대로 쓴다.
-- **서버:** 그림 하나를 읽는 경로를 더한다. 로컬 이미지를 HTML 안에 채워 넣고, 이미지를 썼는지를 함께 준다. 이 경로는 채팅을 볼 수 있는 화면(맥 창과 등록한 폰)만 쓴다. 에이전트용 `/cli/v1`에는 두지 않는다.
-- **웹:** 틀, 마크다운, 크게 보기를 만든다. 화면 근처에 온 그림만 띄우고 멀어지면 높이만 남기고 내린다. 긴 채팅에서 그림이 계속 쌓이지 않게 한다.
-- 바닥에 있을 때 그림의 높이가 늘면 계속 바닥에 머문다. 위를 읽는 중이면 움직이지 않는다.
-- 답이 쓰이는 동안에는 바뀐 항목만 다시 그린다.
+- **orca-client:** the only place that knows the `::orca-visual` line. It splits an answer into a list of `{text}` and `{visual: file, title}`. Lines inside code blocks and malformed lines stay as text. The rules come from orca's MIT code and are noted in `NOTICE.md`.
+- **protocol:** adds `parts` to `AgentItem`. `text` stays as it is, so notifications and other screens keep using it.
+- **Server:** adds a path that reads one visual. It fills local images into the HTML and also reports whether images were used. Only screens that can view the chat (the Mac window and registered phones) use this path. It is not in `/cli/v1` for agents.
+- **Web:** builds the frame, Markdown and expanded view. Only visuals near the screen are loaded; far ones are unloaded, keeping just their height. This stops visuals from piling up in a long chat.
+- When the view is at the bottom and a visual grows, it stays at the bottom. While reading further up, it does not move.
+- While an answer is being written, only changed items are redrawn.
 
-## 안전
+## Safety
 
-그림은 에이전트가 쓴 코드다. 웹 페이지나 저장소 글에 속아 나쁜 코드를 쓸 수 있다고 보고 막는다.
+A visual is code written by an agent. The design assumes the agent may be tricked by a web page or repository text into writing bad code, and blocks it.
 
-- `sandbox="allow-scripts"`만 준다. krill의 쿠키, 저장소, 화면, 명령 경로에 닿지 못한다.
-- 네트워크 요청, 폼, 새 창, 중첩 틀을 막는다. 외부 스크립트·글꼴·이미지는 orca와 같은 주소 여섯 곳만 된다.
-- 로컬 이미지를 쓰는 그림은 외부 주소와 그림의 스크립트를 모두 막는다. 이미지 내용이 밖으로 나가지 못한다.
-- 틀이 스스로 다른 주소로 가는 것을 막는다. 데스크톱은 앱에서, 폰과 브라우저는 krill 화면의 CSP(`frame-src`)로 막는다.
-- 틀이 보내는 메시지는 높이와 링크 열기만 받는다. 보낸 틀과 그림마다 다른 표시가 맞을 때만 쓴다. 링크는 사람이 누른 것만 `http`·`https`로 연다.
-- 로그에 HTML, 파일 경로, 제목을 남기지 않는다.
+- Only `sandbox="allow-scripts"` is given. It cannot reach krill's cookies, storage, screens or command paths.
+- Network requests, forms, new windows and nested frames are blocked. External scripts, fonts and images are allowed only from the same six addresses as in orca.
+- Visuals that use local images have both external addresses and their own scripts blocked. Image content cannot leave.
+- The frame cannot navigate itself to another address. On desktop the app blocks it, and on phones and browsers the CSP of the krill screen (`frame-src`) does.
+- From frame messages, only height and opening links are accepted, and only when the sending frame and a per-visual mark both match. Only links a person pressed are opened, as `http` or `https`.
+- HTML, file paths and titles are not logged.
 
-남는 위험: 허용한 주소에서 스크립트를 받는 요청 자체에 짧은 글을 실어 보낼 수 있다. orca와 같은 수준이고, 이 그림은 로컬 이미지나 krill 정보를 읽지 못하므로 받아들인다.
+Remaining risk: a short text could be carried in the request that fetches a script from an allowed address. This is the same level as orca, and such a visual cannot read local images or krill information, so it is accepted.
 
-## 내 판단
+## My calls
 
-- 새 스킬을 만들지 않는다. orca가 넣는 스킬로 충분하다.
-- 코드 색칠, 수식, Mermaid 코드 블록은 넣지 않는다. 다이어그램은 그림으로 그릴 수 있고, 색칠은 화면 묶음이 크게 늘어난다.
-- `krill session read`는 지금처럼 원래 줄을 그대로 낸다. 에이전트에게는 파일 이름이 더 쓸모 있다.
-- 그림을 krill에 따로 저장하지 않는다. 채팅을 지우면 함께 사라진다.
+- No new skill is created. The skill orca provides is enough.
+- Syntax coloring, math and Mermaid code blocks are not included. Diagrams can be drawn as visuals, and coloring makes the screen bundle much larger.
+- `krill session read` keeps printing the original line. The file name is more useful to an agent.
+- Visuals are not stored separately in krill. They disappear with the chat when it is deleted.
 
-## 이번에 하지 않는 것
+## Not in this round
 
-그림 공유와 내려받기, 그림에서 채팅으로 값 보내기, 터미널형 에이전트의 그림, 답에 든 외부 이미지 미리보기, 파일 경로를 눌러 파일 열기, 사용자 글의 마크다운.
+Sharing and downloading visuals, sending values from a visual to the chat, visuals from terminal agents, previews of external images in answers, opening files by pressing a path, Markdown in user text.
 
-## 구현의 첫 작업에서 확인할 것
+## To check in the first implementation task
 
-하나라도 안 되면 멈추고 다시 정한다.
+If any of these fails, stop and decide again.
 
-1. 시험용 채팅이 만든 그림과 그 안의 로컬 이미지를 맥북과 맥미니에서 읽는다. 파일서버는 에이전트 로그인이 풀려 있어 되는 만큼만 한다.
-2. `/clear`한 채팅에서 앞뒤 그림을 모두 읽는다. 안 되면 읽히는 쪽만 보이고 나머지는 이유를 쓴다.
-3. Electron, 맥 Safari, iOS Safari, Android Chrome에서 `frame-src`로 막아도 격리된 틀이 뜨고, 틀의 이동은 막힌다.
+1. Read a visual made by a test chat, and a local image inside it, on the local Mac and the remote Mac. The Windows host has its agent signed out, so do as much as possible there.
+2. In a chat that ran `/clear`, read all visuals from before and after. If that fails, show only the readable side and give the reason for the rest.
+3. In Electron, Safari on the Mac, iOS Safari and Android Chrome, the isolated frame still loads with `frame-src` blocking, and the frame's navigation is blocked.
 
-## 완료 기준
+## Done when
 
-- 시험용 채팅의 에이전트에게 "차트로 보여 줘"라고만 하면 맥 창과 폰에서 그 자리에 차트가 뜬다.
-- 테마를 바꾸면 그림도 바뀐다. 크게 보기, 새로 고침, 링크가 된다.
-- 맥미니의 채팅에서도 같다.
-- 쿠키 읽기, krill 경로 호출, 외부 요청, 다른 주소로 이동을 시도하는 시험용 그림이 모두 막힌다.
-- 표, 중첩 목록, 코드 블록, 한국어 조사가 붙은 굵은 글씨가 든 답이 맥 창과 폰에서 바르게 보이고, 채팅이 옆으로 밀리지 않는다.
-- 그림이 20개 든 채팅을 위아래로 훑어도 화면이 멈추지 않는다. 화면 묶음이 늘어난 크기를 결과 문서에 적는다.
+- Just telling the agent of a test chat "show it as a chart" makes a chart appear in place in the Mac window and on the phone.
+- Changing the theme changes the visual. Expand, Reload and links work.
+- The same holds in a chat on the remote Mac.
+- Test visuals that try to read cookies, call krill paths, make external requests or go to another address are all blocked.
+- An answer with tables, nested lists, code blocks and bold text with Korean particles displays correctly in the Mac window and on the phone, and the chat does not shift sideways.
+- Scrolling up and down through a chat with 20 visuals does not freeze the screen. The increase in the screen bundle size is recorded in the results document.

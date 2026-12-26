@@ -1,6 +1,6 @@
-// 시험 질문 30개로 정답 조각이 앞의 12개에 드는지 잰다. 제품 코드를 그대로 쓴다.
-// 실행: npx tsx spikes/knowledge-k1/questions.mts [위키 글을 더할 corpus.json]
-// 받은 자료는 /tmp/pitter-k1-eval에 두고 다시 쓴다.
+// Measures with 30 test questions whether the answer passage is in the first 12. Uses the product code as is.
+// Run: npx tsx spikes/knowledge-k1/questions.mts [corpus.json with wiki articles to add]
+// Downloaded sources are kept in /tmp/pitter-k1-eval and used again.
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { KnowledgeFolder } from '../../packages/server/src/knowledge/folder.js'
@@ -18,12 +18,12 @@ const { documents, questions } = JSON.parse(readFileSync(new URL('questions.json
 
 const folder = new KnowledgeFolder(`${root}/${process.argv[2] ? 'big' : 'small'}`)
 await folder.load()
-const topic = folder.topics()[0] ?? (await folder.createTopic({ name: '시험', kind: 'study' }))
+const topic = folder.topics()[0] ?? (await folder.createTopic({ name: 'Test', kind: 'study' }))
 const execArgv = ['--import', 'tsx']
 const intake = new KnowledgeIntake({
   folder,
   reader: new SourceReader({ file: server('reader/main.ts'), execArgv }),
-  onRead: ({ source }) => source.reason && console.log('읽지 못함', source.url ?? source.title, source.reason),
+  onRead: ({ source }) => source.reason && console.log('could not read', source.url ?? source.title, source.reason),
   log: console.log,
 })
 const has = (test: (s: { url?: string; title: string }) => boolean) =>
@@ -54,12 +54,12 @@ const index = new KnowledgeIndex({
 })
 const began = performance.now()
 await index.rebuild()
-console.log(`자료 ${folder.current().length}개, 색인 ${Math.round(performance.now() - began)}ms`)
+console.log(`${folder.current().length} sources, index ${Math.round(performance.now() - began)}ms`)
 
-// 정답이 자료에 정말 있는지 먼저 본다. 웹 글이 바뀌었으면 질문을 다시 써야 한다.
+// First see that the answers are really in the sources. If a web article changed, the questions must be rewritten.
 const flat = (text: string) => text.normalize('NFC').replace(/\s/g, '')
 const all = flat((await Promise.all(folder.current().map((s) => folder.text(s.id)))).join('\n'))
-for (const q of questions) for (const a of q.answer) if (!all.includes(flat(a))) throw new Error(`자료에 없는 정답: ${a}`)
+for (const q of questions) for (const a of q.answer) if (!all.includes(flat(a))) throw new Error(`answer not in the sources: ${a}`)
 
 let found = 0
 let own = 0
@@ -68,13 +68,13 @@ for (const q of questions) {
   const start = performance.now()
   const hits = await index.forAi(q.ask, topic.id, LIMIT)
   times.push(performance.now() - start)
-  // 정답이 조각의 경계에 걸리면 앞 절반이 든 것도 인정하지 않는다.
+  // If an answer lies on a passage boundary, containing only the first half does not count either.
   const at = hits.findIndex((h) => q.answer.some((a) => flat(h.text).includes(flat(a))))
   if (at >= 0) found++
   if (at >= 0 && q.own) own++
-  console.log(at >= 0 ? `찾음 ${String(at + 1).padStart(2)}번째` : '못 찾음    ', `[${q.in}]`, q.ask)
+  console.log(at >= 0 ? `found at ${String(at + 1).padStart(2)}` : 'not found  ', `[${q.in}]`, q.ask)
 }
 times.sort((a, b) => a - b)
-console.log(`찾음 ${found}/${questions.length}, 말을 바꾼 질문 ${own}/${questions.filter((q) => q.own).length}`)
-console.log(`가운데값 ${times[times.length >> 1]!.toFixed(1)}ms, 최대 ${times.at(-1)!.toFixed(1)}ms`)
+console.log(`found ${found}/${questions.length}, reworded questions ${own}/${questions.filter((q) => q.own).length}`)
+console.log(`median ${times[times.length >> 1]!.toFixed(1)}ms, max ${times.at(-1)!.toFixed(1)}ms`)
 await index.close()

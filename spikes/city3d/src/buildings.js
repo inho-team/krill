@@ -1,9 +1,9 @@
-// 건물: 지도의 윤곽을 높이만큼 세우고, 창·불빛·매장 유리는 셰이더로 그린다.
+// Buildings: map outlines raised to their height, with windows, lights and shop glass drawn by a shader.
 import * as THREE from 'three'
 import { NOISE } from './sky.js'
 import { rng } from './world.js'
 
-// 0 유리 커튼월, 1 아파트, 2 석재·패널 상가, 9 지붕
+// 0 glass curtain wall, 1 apartment, 2 stone or panel shops, 9 roof
 const CELL_W = { 0: 1.5, 1: 4.2, 2: 3.2 }
 
 const area = (r) => r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * -q[1] - q[0] * -p[1] }, 0) / 2
@@ -23,7 +23,7 @@ export function makeBuildings(world) {
       const [dx, dz] = [b[0] - a[0], b[1] - a[1]]
       const len = Math.hypot(dx, dz)
       if (len < 0.02) return
-      // 긴 벽은 창이 벽 끝에서 잘리지 않게 칸 수를 맞춘다.
+      // Long walls fit the number of bays so that windows are not cut at the wall's end.
       const long = len > cell * 1.5
       const u0 = long ? Math.ceil(u) : u
       const u1 = u0 + (long ? Math.round(len / cell) : len / cell)
@@ -42,7 +42,7 @@ export function makeBuildings(world) {
   }
 
   for (const b of world.data.buildings) {
-    // 바깥은 반시계, 구멍은 시계 방향으로 통일해야 벽이 바깥을 본다.
+    // Outlines must be counterclockwise and holes clockwise for walls to face outward.
     if (area(b.ring) < 0) b.ring.reverse()
     for (const h of b.holes) if (area(h) > 0) h.reverse()
     const seed = random()
@@ -60,9 +60,9 @@ export function makeBuildings(world) {
     raise(b.ring, 0, b.h, info, cell, (w) => walls.push({ ...w, b }))
     for (const h of b.holes) raise(h, 0, b.h, info, cell)
     lid(b.ring, b.holes, b.h - 0.9, info)
-    // 난간 안쪽 벽
+    // Inner wall of the parapet
     raise([...b.ring].reverse(), b.h - 0.9, b.h, [seed, 8, b.h, 0], 3)
-    // 옥상 기계실
+    // Rooftop machine room
     const [cx, cz] = [(b.box[0] + b.box[2]) / 2, (b.box[1] + b.box[3]) / 2]
     const n = b.kind === 1 ? 1 : 2 + Math.floor(random() * 3)
     if (size > 200)
@@ -93,7 +93,7 @@ export function makeBuildings(world) {
         varying vec2 vCell; varying vec4 vInfo; varying float vTop; varying vec3 vW; varying vec3 vN;
         float gRough; float gMetal; vec3 gGlow;
         float band(float x,float a,float b,float w){ return smoothstep(a-w,a+w,x)*(1.-smoothstep(b-w,b+w,x)); }
-        // 창 뒤에 방 하나가 있는 것처럼 시선을 상자 안쪽 벽까지 잇는다.
+        // Extends the line of sight to the inner walls of a box, as if there were a room behind the window.
         vec3 room(vec2 f,vec2 size,float depth,float id,vec3 warm){
           vec3 t=vec3(-vN.z,0.,vN.x)*-1.; vec3 d=normalize(vW-cameraPosition);
           vec3 r=vec3(dot(d,t),d.y,max(-dot(d,vN),.02)); vec3 p=vec3(f*size,0.);
@@ -133,7 +133,7 @@ export function makeBuildings(world) {
           float curtain=kind>.5&&kind<1.5?mix(1.,.45,step(.5,h21(vec2(cu,fl)+4.))*step(fx,.5)):1.;
           vec3 glow=warm*on*dim*edge*curtain; vec3 avg=warm*litP*.62; glow=mix(glow,avg,lod);
           if(yy>H-fh*.35-(vInfo.w>.5?shopH:0.)) win=0.;
-          if(vInfo.w>.5&&y<shopH){ // 1층 매장
+          if(vInfo.w>.5&&y<shopH){ // ground-floor shop
             float su=vCell.x*(kind<.5?1.5:3.2)/4.8; float sc=floor(su), sf=fract(su); float sw=fwidth(su)+.002; float yw=fwidth(y)+.002; float id=h21(vec2(sc,seed*77.));
             win=band(sf,.03,.97,sw)*band(y,.35,3.25,yw); win*=1.-.8*band(fract(sf*3.),.985,1.02,sw*3.)-.0; base=vec3(.11,.105,.11);
             float open=step(id,.74); vec3 w2=id<.25?vec3(1.,.70,.40):id<.5?vec3(1.,.90,.76):vec3(.92,.97,1.);
@@ -141,7 +141,7 @@ export function makeBuildings(world) {
           }
           base=mix(base,glass,win); gRough=mix(gRough,.07,win); gMetal=win*.55; gGlow=glow*win*(vInfo.w>.5&&y<shopH?1.:.55);
           if(kind<.5&&vInfo.w>.5&&y>=shopH) gRough=mix(gRough,.35,(1.-win)*.8);
-          // 창턱과 난간에 앉은 눈
+          // Snow on window sills and parapets
           base=mix(base,vec3(.62,.64,.74),smoothstep(H-.22,H-.1,y)*.9);
         }
         diffuseColor.rgb=base;`)
@@ -157,7 +157,7 @@ export function makeBuildings(world) {
 const FILL = ['약국', '카페', '김밥', '안경', '치과의원', '헤어살롱', '부동산', '편의점', '베이커리', '칼국수', '꽃집', '서점', '문구', '세탁소', '국밥', '피자', '내과의원', '필라테스', '떡볶이', '커피 로스터스', '초밥', '한의원', '와인바', '분식', 'BAKERY', 'COFFEE', '스터디카페', '돈까스', '정육식당', '샐러드']
 const PLATES = [['#0c7a46', '#fff'], ['#f3efe6', '#1f1c1a'], ['#b3261e', '#fff'], ['#15233f', '#ffe9c2'], ['#f2b21b', '#2a1b00'], ['#1b1b1d', '#ffd9a0'], ['#2458a6', '#fff'], ['#5b2a1d', '#ffe6cf'], ['#e9f3ee', '#0c6b45'], ['#e85d1f', '#fff']]
 
-// 간판: 지도에 이름이 있는 가게는 가장 가까운 벽에, 나머지는 지어낸 업종 이름으로 채운다.
+// Signs: shops with a name on the map go on the nearest wall, and the rest are filled with made-up business names.
 export function makeSigns(world, walls, glows) {
   const random = rng(21)
   const jobs = []
@@ -190,7 +190,7 @@ export function makeSigns(world, walls, glows) {
       for (let t = 5; t < w.len; t += 10)
         glows.push({ x: w.a[0] + w.dx * t + w.n[0] * 2.2, z: w.a[1] + w.dz * t + w.n[2] * 2.2, dx: w.dx, dz: w.dz, len: 13, wid: 11, color: '#ffc07a', k: 0.17 })
   }
-  // 큰 건물의 이름은 꼭대기에, 아파트 동 번호는 옆벽에 쓴다.
+  // Names of large buildings go at the top, and apartment block numbers on the side wall.
   for (const b of world.data.buildings) {
     if (!b.name || b.h < 25) continue
     const mine = walls.filter((w) => w.b === b && w.len > 7)
@@ -202,7 +202,7 @@ export function makeSigns(world, walls, glows) {
     jobs.push({ x: w.a[0] + (w.dx * w.len) / 2, z: w.a[1] + (w.dz * w.len) / 2, w, y: b.h - (apt ? 6 : 3.2), text: label, h: apt ? 3 : 2.6, bare: true, max: w.len * 0.85, ink: apt ? '#4a4246' : '#fff1dc', paint: apt })
   }
 
-  // 글자를 여러 장의 큰 그림에 모아 그린다.
+  // Text is drawn gathered into several large pictures.
   const [W, H, RH] = [2048, 4096, 80]
   const pages = []
   let ctx = null

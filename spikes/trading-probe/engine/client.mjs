@@ -1,6 +1,6 @@
-// 버리는 시험 E1의 상대(Pitter 서버 자리). 엔진을 자식으로 띄우고 붙어서 다음을 잰다.
-//   1) 틀린 토큰이 거절되는지  2) ping 지연  3) 이벤트가 번호 순서로 오는지
-//   4) 연결을 끊었다 붙어 번호로 이어 받는지  5) 엔진이 죽었다 켜지면 알 수 있는지
+// The counterpart of throwaway test E1 (in place of the Pitter server). Starts the engine as a child, attaches and measures the following.
+//   1) whether a wrong token is refused  2) ping latency  3) whether events come in number order
+//   4) whether it continues by number after disconnecting and reattaching  5) whether it can tell that the engine died and came back
 import { spawn, execFileSync } from 'node:child_process'
 import { connect } from 'node:net'
 import { randomBytes } from 'node:crypto'
@@ -22,7 +22,7 @@ function startEngine() {
   })
 }
 
-/** 줄 단위 JSON 연결. onMsg로 받은 것을 넘긴다. */
+/** Line-delimited JSON connection. Passes what it receives to onMsg. */
 function open(tok, onMsg) {
   return new Promise((res, rej) => {
     const s = connect(PORT, '127.0.0.1')
@@ -47,7 +47,7 @@ function open(tok, onMsg) {
 const out = {}
 out.binaryBytes = statSync(BIN).size
 
-// 한 번 돌고 끝나는 명령의 시작 시간
+// Start time of a command that runs once and ends
 {
   const t = []
   for (let i = 0; i < 20; i++) {
@@ -61,7 +61,7 @@ out.binaryBytes = statSync(BIN).size
 
 let engine = await startEngine()
 
-// 1) 틀린 토큰
+// 1) Wrong token
 {
   const got = []
   const s = await open('wrong', (m) => got.push(m))
@@ -69,7 +69,7 @@ let engine = await startEngine()
   out.wrongToken = got
 }
 
-// 2) ping 지연, 3) 순서
+// 2) ping latency, 3) order
 const seqs = []
 const lag = []
 let pongs = new Map()
@@ -97,7 +97,7 @@ let s = await open(token, onMsg)
 s.write(JSON.stringify({ type: 'subscribe', after: 0 }) + '\n')
 await sleep(1000)
 
-// 4) 끊고 0.5초 뒤 마지막 번호로 이어 받기
+// 4) Disconnect and after 0.5 seconds continue from the last number
 s.destroy()
 const last = seqs.at(-1)
 await sleep(500)
@@ -119,7 +119,7 @@ await sleep(100)
 }
 out.rssKb = Number(execFileSync('ps', ['-o', 'rss=', '-p', String(engine.pid)]).toString().trim())
 
-// 5) 엔진을 끄면 연결이 닫히는지, 다시 켠 엔진은 번호를 처음부터 매기는지
+// 5) Whether the connection closes when the engine is stopped, and whether a restarted engine numbers from the start
 const closed = new Promise((r) => s.on('close', () => r(true)))
 engine.kill('SIGTERM')
 out.closeSeenOnEngineExit = await Promise.race([closed, sleep(2000).then(() => false)])

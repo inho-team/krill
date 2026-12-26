@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { closeChannelTab } from './channel-tab.js'
 
 // Tablet and phone layout (remote parity design sections 5 and 6). Attaches like a paired device to the mock API and uses only touch.
 test.use({ hasTouch: true })
@@ -77,6 +78,7 @@ test('1180: dragging a panel edge by finger changes its width, which survives re
 test('a long press on a tab opens the menu and leaves it open', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'CDP touch exists only in Chromium')
   await open(page, 1180, 820)
+  await closeChannelTab(page)
   await page
     .getByRole('button', { name: /zsh · st/ })
     .first()
@@ -96,6 +98,7 @@ test('a long press on a tab opens the menu and leaves it open', async ({ page, b
 test('drags the split line by finger', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'CDP touch exists only in Chromium')
   await open(page, 1180, 820)
+  await closeChannelTab(page)
   await page
     .getByRole('button', { name: /zsh · st/ })
     .first()

@@ -1,4 +1,4 @@
-// 노을 하늘, 해, 해 쪽으로 물드는 안개.
+// Sunset sky, sun, and fog tinted toward the sun.
 import * as THREE from 'three'
 
 const az = THREE.MathUtils.degToRad(264)
@@ -15,7 +15,7 @@ float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*vnoise(p); p=mat2
 
 const haze = (s) => `(mix(vec3(.15,.115,.21), vec3(.62,.215,.085), pow(${s}, 2.6)) + vec3(.9,.36,.09) * pow(${s}, 40.) * .55)`
 
-// 모든 재질의 안개를 바꾼다. 해를 볼수록 주황, 등지면 보랏빛 회색이다.
+// Changes the fog of every material. Orange when facing the sun, purplish gray when facing away.
 export function installFog() {
   const C = THREE.ShaderChunk
   C.fog_pars_vertex = `#ifdef USE_FOG
@@ -71,7 +71,7 @@ export function makeSky() {
   return mesh
 }
 
-// 하늘을 유리와 차에 비칠 환경 지도로 굽는다.
+// Bakes the sky into an environment map to reflect on glass and cars.
 export function bakeEnv(renderer, sky) {
   const s = new THREE.Scene()
   const m = sky.clone()

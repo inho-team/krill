@@ -1,12 +1,13 @@
 import { memberLabel } from '@pitter/protocol'
 import type { Rooms } from './rooms.js'
 import { isPending, memberOf, memberSession, type AgentSummary, type Member } from '@pitter/protocol'
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import type { WorktreeRef } from '../api/store.js'
 import { EngineMark, engineOf } from '../agent/EngineMark.js'
 import { useI18n } from '../i18n/index.js'
 import { Avatar } from './AgentsPanel.js'
 import { workspaceKey } from './panel-routing.js'
+import { dragOfRoom, setDraggedTab } from './tab-drag.js'
 import { PlusIcon } from '../theme/icons.js'
 import './channels.css'
 
@@ -33,7 +34,9 @@ export function Byline({ self = false }: { self?: boolean }) {
 
 type Props = {
   rooms: Rooms
-  openRoom: (id: string) => void
+  /** fresh opens a new tab. */
+  openRoom: (id: string, fresh?: boolean) => void
+  onRoomMenu: (id: string, x: number, y: number) => void
   talking: boolean
   spaces: (WorktreeRef & { label: string; name: string; host: string })[]
   selected: WorktreeRef | undefined
@@ -45,7 +48,6 @@ type Props = {
   query: string
   active: string | undefined
   onSelect: (ref: WorktreeRef, chat?: AgentSummary) => void
-  onMember: (id: string) => void
   add: () => void
   addHost: () => void
   /** 찾는 중이 아닐 때 보일 기기·워크트리 트리. */
@@ -65,6 +67,22 @@ export function Channels(p: Props) {
   const spaces = p.spaces.filter((s) => matches(s.label))
   const chats = p.chats.filter((s) => matches([s.title, s.agent, s.lastMessage].join(' ')))
   const members = p.members.filter((m) => matches(m.name + ' ' + m.role))
+  /** Click opens the room, ⌘-click opens a new tab, and dragging opens it in a split where dropped. */
+  const opens = (id: string) => ({
+    draggable: true,
+    onClick: (e: MouseEvent) => p.openRoom(id, e.metaKey || e.ctrlKey),
+    onContextMenu: (e: MouseEvent) => {
+      e.preventDefault()
+      p.onRoomMenu(id, e.clientX, e.clientY)
+    },
+    onDragStart: (e: DragEvent) => {
+      // Draw the drop areas after the drag starts. Chromium cancels the drag if they appear at once.
+      setTimeout(() => setDraggedTab(dragOfRoom(id)))
+      e.dataTransfer.effectAllowed = 'move'
+      e.dataTransfer.setData('application/x-pitter-tab', dragOfRoom(id))
+    },
+    onDragEnd: () => setDraggedTab(undefined),
+  })
   const current = (s: AgentSummary) => JSON.stringify([s.hostId, s.sessionId]) === p.active
   return (
     <>
@@ -80,7 +98,7 @@ export function Channels(p: Props) {
             className="ch-row"
             key={room.id}
             aria-pressed={p.talking && room.id === p.rooms.roomId}
-            onClick={() => p.openRoom(room.id)}
+            {...opens(room.id)}
           >
             <b>#</b>
             <span>{room.name}</span>
@@ -110,7 +128,7 @@ export function Channels(p: Props) {
               key={m.id}
               title={memberLabel(m)}
               aria-current={p.talking && m.id === p.rooms.dmId}
-              onClick={() => p.onMember(m.id)}
+              {...opens('dm:' + m.id)}
             >
               <Avatar m={m} size={22} font={11} />
               <span>{memberLabel(m)}</span>

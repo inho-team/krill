@@ -1,13 +1,13 @@
-// 계정 없이 확인할 수 있는 로그인 단계. 없는 주소만 넣고 비밀번호는 넣지 않는다.
+// Sign-in steps that can be checked without an account. Enters only a nonexistent address and no password.
 import { BrowserWindow, session } from 'electron'
 import { check, info, runProbe, sleep, waitFor, withTimeout } from './harness.mjs'
 
 const [kind, mode] = process.env.PART.split(':')
 const where = (wc) => {
   const u = URL.parse(wc.getURL())
-  return u ? `${u.hostname}${u.pathname}` : '(빈 화면)'
+  return u ? `${u.hostname}${u.pathname}` : '(empty screen)'
 }
-const js = (wc, code) => withTimeout(wc.executeJavaScript(code, true), 5000, '페이지 읽기')
+const js = (wc, code) => withTimeout(wc.executeJavaScript(code, true), 5000, 'reading the page')
 const heading = (wc) =>
   js(wc, `[...document.querySelectorAll('h1,h2,[role=heading],[aria-live] ')].map((e) => e.innerText.trim()).filter(Boolean).slice(0, 5).join(' | ').slice(0, 300)`)
 
@@ -25,10 +25,10 @@ function open() {
 
 async function google() {
   const wc = open().webContents
-  await withTimeout(wc.loadURL('https://accounts.google.com/'), 20_000, 'Google 열기')
+  await withTimeout(wc.loadURL('https://accounts.google.com/'), 20_000, 'opening Google')
   const ready = await waitFor(() => js(wc, `Boolean(document.querySelector('#identifierId, input[type=email], input[name=identifier]'))`), 10_000)
-  check(`Google 첫 화면 (${mode})`, ready, where(wc))
-  if (!ready) return info('화면', await heading(wc))
+  check(`Google first screen (${mode})`, ready, where(wc))
+  if (!ready) return info('screen', await heading(wc))
   await js(wc, `document.querySelector('#identifierId, input[type=email], input[name=identifier]').focus()`)
   await wc.insertText(`krill-probe-no-such-account-${Date.now()}@gmail.com`)
   await sleep(300)
@@ -43,8 +43,8 @@ async function google() {
   await sleep(1500)
   const text = await js(wc, `document.body.innerText.slice(0, 1500)`)
   const rejected = /rejected/.test(where(wc)) || /안전하지 않|not be secure|로그인할 수 없|Couldn.t sign you in/i.test(text)
-  check(`Google 다음 단계에서 거절 안 됨 (${mode})`, !rejected, where(wc))
-  info(`Google 응답 (${mode})`, text.replace(/krill-probe\S*/g, '<시험 주소>').replace(/\s+/g, ' ').slice(0, 260))
+  check(`not refused at the next Google step (${mode})`, !rejected, where(wc))
+  info(`Google response (${mode})`, text.replace(/krill-probe\S*/g, '<test address>').replace(/\s+/g, ' ').slice(0, 260))
 }
 
 async function popup() {
@@ -53,28 +53,28 @@ async function popup() {
   let child
   wc.setWindowOpenHandler(() => ({ action: 'allow', overrideBrowserWindowOptions: { show: false } }))
   wc.on('did-create-window', (w) => (child = w))
-  await withTimeout(wc.loadURL('https://www.notion.so/login'), 25_000, '사이트 열기')
+  await withTimeout(wc.loadURL('https://www.notion.so/login'), 25_000, 'opening the site')
   const find = `[...document.querySelectorAll('button,[role=button],a')].find((e) => /google/i.test(e.innerText || e.getAttribute('aria-label') || ''))`
   const found = await waitFor(() => js(wc, `Boolean(${find})`), 12_000)
-  check('Google 버튼 찾음', found, where(wc))
+  check('found the Google button', found, where(wc))
   if (!found) return
   await js(wc, `${find}.click()`)
   await waitFor(() => child || /google/.test(where(wc)), 10_000)
-  if (!child) return info('팝업 대신 이동', where(wc))
+  if (!child) return info('navigated instead of a popup', where(wc))
   await waitFor(() => /google\.com/.test(where(child.webContents)), 12_000)
   await sleep(1500)
   const c = child.webContents
-  check('팝업이 Google로 이동', /accounts\.google\.com/.test(where(c)), where(c))
-  info('팝업 화면', await heading(c))
-  info('팝업의 opener', await js(c, `window.opener !== null`))
-  check('원래 창에서 팝업 유지', !child.isDestroyed())
+  check('popup went to Google', /accounts\.google\.com/.test(where(c)), where(c))
+  info('popup screen', await heading(c))
+  info('opener of the popup', await js(c, `window.opener !== null`))
+  check('popup kept in the original window', !child.isDestroyed())
 }
 
 async function site(url) {
   const wc = open().webContents
-  await withTimeout(wc.loadURL(url), 20_000, '열기')
+  await withTimeout(wc.loadURL(url), 20_000, 'opening')
   const ok = await waitFor(() => js(wc, `Boolean(document.querySelector('input[type=password]'))`), 10_000)
-  check('비밀번호 칸까지 열림', ok, where(wc))
+  check('opened up to the password field', ok, where(wc))
 }
 
 const SITES = { github: 'https://github.com/login', naver: 'https://nid.naver.com/nidlogin.login', kakao: 'https://accounts.kakao.com/login/?continue=https%3A%2F%2Faccounts.kakao.com%2Fweblogin%2Faccount%2Finfo' }

@@ -12,12 +12,12 @@ import {
 } from '../src/terminal.js'
 import { observe, probeHost } from './observe.js'
 
-// orca는 krill 페어링 하나를 한 기기로 본다. 폰 크기 동안의 입력 허용은 상태에 따라 달라서(B0 관찰)
-// 크기는 입력 대신 resizeForClient 응답과 데스크톱 구독의 fit-override-changed 프레임으로 확인한다.
+// orca sees one krill pairing as one device. Whether input is allowed while at phone size varies by state (B0 observation),
+// so the size is checked with the resizeForClient response and the desktop subscription's fit-override-changed frame instead of input.
 const hostName = probeHost()
 const host = loadHost(hostName)
 const worktree = process.env.B0_WORKTREE
-if (!worktree) throw new Error('B0_WORKTREE 환경 변수로 시험 워크트리 ID를 지정한다.')
+if (!worktree) throw new Error('Set the test worktree ID with the B0_WORKTREE environment variable.')
 const binary = { terminalBinaryStream: 1 } as const
 
 type Rig = { handle: string; reader: TerminalStream; phoneId: string }
@@ -137,6 +137,6 @@ test('leaving without restore: observe auto-restore timing', async () => {
   s.close()
   const restored = await r.reader
     .waitForFrame((f) => f.type === 'fit-override-changed' && f.mode !== 'mobile-fit', 75_000)
-    .then((f) => ({ afterSec: Math.round((Date.now() - leftAt) / 1000), frame: f }), () => ({ afterSec: null, note: '75초 안에 복원 프레임 없음' }))
+    .then((f) => ({ afterSec: Math.round((Date.now() - leftAt) / 1000), frame: f }), () => ({ afterSec: null, note: 'no restore frame within 75 seconds' }))
   observe(hostName, 'auto-restore', restored)
 }, 120_000)

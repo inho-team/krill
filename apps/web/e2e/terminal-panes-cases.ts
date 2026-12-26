@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { closeChannelTab } from './channel-tab.js'
 
 export function registerTerminalPanesTests() {
   test('a long draft in a terminal split below scrolls inside its own pane', async ({ page }) => {
@@ -44,6 +45,7 @@ export function registerTerminalPanesTests() {
     // The app clears the chat parameter it has opened, so set the same test chat for the new document too.
     const url = '/?mock=1&lang=en&chat=markdown&restore=1'
     await page.goto(url)
+    await closeChannelTab(page)
     await page.locator('[data-kind="terminal"]').first().click()
     const tab = page.locator('[data-tab][data-active="true"]')
     const chat = page.getByRole('button', { name: 'Switch to chat' })
@@ -391,6 +393,7 @@ export function registerTerminalPanesTests() {
   }) => {
     await page.setViewportSize({ width: 1280, height: 820 })
     await page.goto('/?mock=1&lang=en&chat=markdown&restore=1')
+    await closeChannelTab(page)
     await page.locator('[data-kind=terminal]').first().click()
     const term = page.locator('[data-terminal]').first()
     const open = () => term.click({ button: 'right' })

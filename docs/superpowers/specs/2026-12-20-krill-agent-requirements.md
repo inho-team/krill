@@ -1,19 +1,19 @@
-# Krill 팀 에이전트의 필수 요구사항
+# Requirements for krill team agents
 
-사용자는 팀 에이전트와 대화하며 일을 맡긴다. 팀에는 여러 에이전트가 있고, 에이전트는 서로 업무를 요청하고 결과를 돌려준다.
+The user talks to team agents and hands them work. A team has several agents, and agents request work from each other and return results.
 
-- Krill에는 비서 에이전트가 반드시 있어야 한다.
-- 비서를 포함한 각 에이전트는 독립적인 메인 세션을 하나씩 갖는다.
-- 각 에이전트는 스페이스 안에서 워크트리별 작업 세션을 관리한다. 작업 세션을 종료해도 에이전트의 메인 세션은 유지한다.
+- krill must have an assistant agent.
+- Each agent, including the assistant, has one independent main session.
+- Each agent manages work sessions per worktree inside a space. Ending a work session keeps the agent's main session.
 
-먼저 스페이스에서 작업 세션을 만들고, 메시지를 주고받고, 중단하고, 다시 연결할 수 있는지 검증한다. 그다음에 비서와 다른 팀 에이전트가 이 기능을 사용하도록 연결한다.
+First verify that work sessions can be created, messaged, interrupted and reconnected in a space. Then connect the assistant and the other team agents so that they use this feature.
 
-## 비서의 첫 구현
+## First implementation of the assistant
 
-Krill 서버 한 곳에 비서 한 명을 둔다. 맥의 왼쪽 사이드바와 등록 기기의 팀 화면에서 같은 비서를 연다. 등록 기기에서도 비서의 대화와 연결된 작업 세션에 접근할 수 있다.
+There is one assistant per krill server. The same assistant opens from the left sidebar on the Mac and from the team screen on a registered device. Registered devices can also reach the assistant's conversation and the connected work sessions.
 
-첫 메시지를 보내면 서버는 로컬 Orca에 비서용 Git 저장소를 만들고 스페이스 목록에서 숨긴다. 비서의 메인 세션은 이 저장소의 본 워크트리에서 Codex의 GPT-6.2 Sol 모델과 High 추론 강도로 시작한다. 모델은 세션을 만든 뒤 모델 메뉴에서 바꿀 수 있다. 서버의 SQLite에는 비서 저장소 이름과 기기, 워크트리, 세션 식별자를 저장한다. 탭을 닫아도 메인 세션은 종료되지 않는다. Orca에서 세션을 삭제하면 저장한 식별자만으로 대화 내용을 복구할 수 없다.
+When the first message is sent, the server creates a Git repository for the assistant in the local Orca and hides it from the space list. The assistant's main session starts in the main worktree of this repository with Codex's GPT-6.2 Sol model and High reasoning effort. The model can be changed in the model menu after the session is created. The server's SQLite stores the assistant's repository name and the device, worktree and session identifiers. Closing the tab does not end the main session. If the session is deleted in Orca, the conversation cannot be recovered from the stored identifiers alone.
 
-비서 화면에서 기기와 워크트리, 작업 세션을 고르면 해당 대상을 다음 요청과 함께 비서에게 전달한다. 대상을 고르는 동작만으로 메시지를 보내지 않는다. 작업 세션을 직접 열거나 비서에게 상태 확인과 후속 작업 전달을 요청할 수 있다. 실제 조회와 위임에는 비서가 실행되는 맥의 Krill CLI와 기존 권한 설정을 사용한다. 비서는 작업 결과를 확인한 뒤 보고하며 사용자의 승인 요청을 대신 처리하지 않는다.
+Choosing a device, worktree and work session on the assistant screen passes that target to the assistant with the next request. Choosing a target does not send a message by itself. You can open a work session directly, or ask the assistant to check its status and pass on follow-up work. The actual lookups and delegation use the krill CLI and existing permission settings of the Mac where the assistant runs. The assistant reports after checking the results of the work and does not handle the user's approval requests for them.
 
-다른 팀원의 메인 세션을 작업 세션과 분리하는 작업은 다음 단계에서 진행한다.
+Separating the main sessions of other team members from their work sessions comes in the next stage.

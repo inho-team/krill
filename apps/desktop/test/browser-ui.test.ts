@@ -116,6 +116,11 @@ test('does not cover the chat, and choosing a tab places the page there', async 
     timeout: 10_000,
   })
   await shot('channels-browser')
+  // Opening a DM now leaves a tab. Close it before testing the browser-only tab order.
+  const dm = win.locator('[data-tab]').filter({ hasText: 'Mina' })
+  await dm.getByRole('tab').click()
+  await dm.locator('.tab-close').click()
+  await expect.poll(() => win.locator('[data-tab]').allInnerTexts()).toEqual(['hello'])
 })
 
 test('opening the + menu switches to a still image, and closing it switches back', async () => {
