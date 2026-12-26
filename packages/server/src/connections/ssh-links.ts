@@ -66,6 +66,12 @@ export class SshLinks {
     }
   }
 
+  /** 이미 빌린 연결을 한 곳에서 더 쓴다. 다 쓰면 give로 돌려준다. */
+  share(held: Held): Held {
+    held.users++
+    return held
+  }
+
   give(held: Held): void {
     if (--held.users > 0) return
     this.forget(held.connectionId, held)

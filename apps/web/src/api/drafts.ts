@@ -1,7 +1,8 @@
 import { lineBreakOf, withFinalNewline } from '../git/text-format.js'
-import type { FileContent, PitterSettings } from '@pitter/protocol'
+import type { FileContent, FileFailure, PitterSettings, RemoteText } from '@pitter/protocol'
 import { ApiFailure, type PitterClient } from './client.js'
-import type { FileTab, PitterState, Tab } from './store.js'
+import { fileFailureOf, type createRemoteFileTools } from './remote-files.js'
+import type { FileTab, PitterState, RemoteFileTab, Tab } from './store.js'
 
 /** 고치는 중인 파일(탭 id마다). 창 폭을 바꿔 편집기가 새로 만들어져도 남도록 화면 저장소에 둔다. */
 export type Draft = {
@@ -15,35 +16,60 @@ export type Draft = {
   saving?: true
   beforeFormat?: string | undefined
   /** 저장하지 않았다: 그 사이 파일이 바뀌었거나 없어졌다. disk는 지금 디스크의 글이다. */
-  conflict?: { reason: 'changed'; disk: FileContent } | { reason: 'missing' } | { reason: 'not-utf8' }
-  error?: { unknown: boolean; message: string }
+  conflict?: Conflict
+  /** failure는 저장한 서버의 파일에서 온 까닭이다. */
+  error?: { unknown: boolean; message: string; failure?: FileFailure }
 }
+/** in-place: 서버가 바꿔치기를 못 해 그대로 덮어써야 한다. 받아들이면 그 version 위에 쓴다. */
+type Conflict =
+  | { reason: 'changed'; disk: FileContent }
+  | { reason: 'missing' }
+  | { reason: 'not-utf8' }
+  | { reason: 'in-place'; version: string }
 export const unsaved = (d: Draft | undefined): boolean => !!d && d.text !== d.saved
+
+/** 서버의 글을 파일 탭과 같은 모양으로 다룬다. */
+export const contentOf = (f: RemoteText): FileContent => ({
+  path: f.path,
+  content: f.text,
+  truncated: false,
+  size: f.text.length,
+  version: f.hash,
+})
+
+/** 이 판 위에 쓴다. 사용자가 본 디스크 글을 바꾸기로 했으면 그 글의 판이다. */
+const versionUnder = (d: Draft, over: Conflict | undefined) =>
+  over?.reason === 'changed' ? over.disk.version : over?.reason === 'in-place' ? over.version : d.version
+
+type Draftable = FileTab | RemoteFileTab
+type Written = { state: 'saved'; version: string } | { state: 'conflict'; conflict: Conflict }
 
 type Deps = {
   client: PitterClient
+  withFiles: ReturnType<typeof createRemoteFileTools>['withFiles']
   get(): PitterState
   set(patch: Partial<PitterState>): void
   keepFile(tabId: string): void
   closeTab(tabId: string): void
 }
 
-export function createDrafts({ client, get, set, closeTab, keepFile }: Deps) {
+export function createDrafts({ client, withFiles, get, set, closeTab, keepFile }: Deps) {
   type SaveOptions = Pick<PitterSettings, 'editorEndOfLine' | 'editorInsertFinalNewline' | 'editorFormatOnSave'> & {
     onFormatFailed?: (path: string) => void
   }
   let options: SaveOptions = { editorEndOfLine: 'auto', editorInsertFinalNewline: false, editorFormatOnSave: false }
   const at = (tabId: string) => get().drafts[tabId]
-  const tabOf = (tabId: string) => get().tabs.find((t: Tab): t is FileTab => t.id === tabId && t.kind === 'file')
+  const tabOf = (tabId: string) =>
+    get().tabs.find((t: Tab): t is Draftable => t.id === tabId && (t.kind === 'file' || t.kind === 'remote-file'))
   const put = (tabId: string, d: Draft) => set({ drafts: { ...get().drafts, [tabId]: d } })
   const edit = (tabId: string, file: FileContent) => {
     if (file.version === undefined) return
     const tab = tabOf(tabId)
     if (!tab) return
     keepFile(tabId)
-    const windows = get().trees[tab.hostId]?.some((repo) =>
-      repo.worktrees.some((w) => w.id === tab.worktreeId && w.windowsPath),
-    )
+    const windows =
+      tab.kind === 'file' &&
+      get().trees[tab.hostId]?.some((repo) => repo.worktrees.some((w) => w.id === tab.worktreeId && w.windowsPath))
     put(tabId, {
       lineBreak: lineBreakOf(file.content, options.editorEndOfLine, windows),
       text: file.content,
@@ -57,6 +83,40 @@ export function createDrafts({ client, get, set, closeTab, keepFile }: Deps) {
     if (gone) set({ drafts })
   }
 
+  /** over는 사용자가 보고 받아들인 물음이다. */
+  const write = async (tab: Draftable, content: string, version: string, over?: Conflict): Promise<Written> => {
+    if (tab.kind === 'remote-file') {
+      const q = {
+        path: tab.path,
+        text: content,
+        base: version,
+        ...(over?.reason === 'in-place' ? { inPlace: true } : {}),
+      }
+      const r = await withFiles(tab.connectionId, (files) => files.save(tab.connectionId, q))
+      if (r.state === 'saved') return { state: 'saved', version: r.file.hash }
+      return {
+        state: 'conflict',
+        conflict:
+          r.state === 'changed' ? { reason: 'changed', disk: contentOf(r.current) } : { reason: 'in-place', version },
+      }
+    }
+    const r = await client.files.write(tab.hostId, {
+      worktree: tab.worktreeId,
+      path: tab.path,
+      content,
+      version,
+      ...(over?.reason === 'missing' ? { recreate: true } : {}),
+    })
+    if (r.state === 'saved') return r
+    return {
+      state: 'conflict',
+      conflict:
+        r.reason === 'changed'
+          ? { reason: 'changed', disk: await client.files.read(tab.hostId, tab.worktreeId, tab.path) }
+          : { reason: r.reason },
+    }
+  }
+
   /** 저장하고, 저장하지 않은 글이 남지 않았으면 true. overwrite는 보여 준 디스크 글을 내 글로 바꾼다. */
   const save = async (tabId: string, overwrite = false): Promise<boolean> => {
     const [tab, d] = [tabOf(tabId), at(tabId)]
@@ -64,10 +124,10 @@ export function createDrafts({ client, get, set, closeTab, keepFile }: Deps) {
     const over = overwrite ? d.conflict : undefined
     const config = options
     let sent = d.text
-    const version = over?.reason === 'changed' ? over.disk.version : d.version
+    const version = versionUnder(d, over)
     if (version === undefined) return false
     put(tabId, { ...d, saving: true })
-    const formatDraft = async () => {
+    const formatDraft = async (tab: FileTab) => {
       try {
         const result = await client.files.format(tab.hostId, {
           worktree: tab.worktreeId,
@@ -83,7 +143,8 @@ export function createDrafts({ client, get, set, closeTab, keepFile }: Deps) {
         config.onFormatFailed?.(tab.path)
       }
     }
-    if (config.editorFormatOnSave) await formatDraft()
+    // 저장한 서버에는 프로젝트의 포맷 도구가 없다.
+    if (config.editorFormatOnSave && tab.kind === 'file') await formatDraft(tab)
     const live = at(tabId)
     if (!live?.saving || live.rev !== d.rev) return false
     if (tabOf(tabId)?.path !== tab.path) {
@@ -105,26 +166,17 @@ export function createDrafts({ client, get, set, closeTab, keepFile }: Deps) {
     }
     const writeDraft = async () => {
       try {
-        const r = await client.files.write(tab.hostId, {
-          worktree: tab.worktreeId,
-          path: tab.path,
-          content: sent,
-          version,
-          ...(over?.reason === 'missing' ? { recreate: true } : {}),
-        })
+        const r = await write(tab, sent, version, over)
         if (r.state === 'saved') {
           done({ saved: sent, version: r.version })
           return !!at(tabId) && !unsaved(at(tabId))
         }
-        done({
-          conflict:
-            r.reason === 'changed'
-              ? { reason: 'changed', disk: await client.files.read(tab.hostId, tab.worktreeId, tab.path) }
-              : { reason: r.reason },
-        })
+        done({ conflict: r.conflict })
       } catch (e) {
-        const known = e instanceof ApiFailure && e.error.code !== 'outcome_unknown'
-        done({ error: { unknown: !known, message: e instanceof Error ? e.message : String(e) } })
+        const failure = fileFailureOf(e)
+        const known = e instanceof ApiFailure && e.error.code !== 'outcome_unknown' && failure !== 'lost'
+        const message = e instanceof Error ? e.message : String(e)
+        done({ error: { unknown: !known, message, ...(failure ? { failure } : {}) } })
       }
       return false
     }

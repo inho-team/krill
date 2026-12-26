@@ -172,6 +172,8 @@ export function createWsHandler(opts: WsOptions) {
     knowledge?.on('knowledge', onKnowledge)
     const onConnections = () => send({ v: 1, type: 'connections.changed' })
     opts.connections?.on('changed', onConnections)
+    const onTransfers = () => send({ v: 1, type: 'transfers.changed' })
+    opts.transfers?.on('changed', onTransfers)
     // 구독 해제에 따른 빈 세션 목록보다 기기의 연결 상태를 먼저 보낸다.
     opts.hosts.prependListener('hosts', onHosts)
     opts.hosts.on('tree', onTree)
@@ -388,6 +390,7 @@ export function createWsHandler(opts: WsOptions) {
       scenes?.off('scenes', onScenes)
       knowledge?.off('knowledge', onKnowledge)
       opts.connections?.off('changed', onConnections)
+      opts.transfers?.off('changed', onTransfers)
       computer?.off('computer', onComputer)
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)

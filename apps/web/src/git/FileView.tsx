@@ -120,6 +120,7 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
     }
   }, [at, file, rich])
 
+  const blameOf = useMemo(() => ({ git: client.git, hostId, worktreeId }), [client, hostId, worktreeId])
   const [opening, setOpening] = useState(false)
   /** 보던 글은 오래됐을 수 있다. 고치기 직전에 다시 읽는다. */
   const edit = async () => {
@@ -257,9 +258,7 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
           />
           <Suspense fallback={note(t('file.opening'))}>
             <CodeEditor
-              git={client.git}
-              hostId={hostId}
-              worktreeId={worktreeId}
+              blame={blameOf}
               key={draft.rev}
               onMarkdown={canSwitch ? () => setMode(rich ? 'source' : 'rich') : undefined}
               onWrap={() => void patch({ editorWordWrap: !editorWordWrap })}

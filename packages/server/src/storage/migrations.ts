@@ -105,7 +105,15 @@ function version7(db: DatabaseSync) {
   )`)
 }
 
-const migrations = [version1, version2, version3, version4, version5, version6, version7]
+// 저장한 서버와 주고받는 전송과, 옮길 파일의 목록.
+function version8(db: DatabaseSync) {
+  for (const table of ['transfers', 'transfer_plans'])
+    db.exec(`CREATE TABLE ${table} (
+      id TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL CHECK(json_valid(value)), created_at INTEGER NOT NULL
+    )`)
+}
+
+const migrations = [version1, version2, version3, version4, version5, version6, version7, version8]
 export function migrate(db: DatabaseSync) {
   const version = Number(db.prepare('PRAGMA user_version').get()!.user_version)
   if (version > migrations.length || version < 0) throw new Error(`지원하지 않는 Pitter DB 버전입니다. (${version})`)

@@ -30,6 +30,8 @@ import { MobileApp } from './mobile/MobileApp.js'
 import { ConnectionsRoot } from './connections/ConnectionAsks.js'
 import { KnowledgeRoot } from './knowledge/KnowledgeWindow.js'
 import { LogPane } from './logs/LogPane.js'
+import { FilesPane } from './files/FilesPane.js'
+import { RemoteFileView } from './files/RemoteFileView.js'
 import { ScenePane } from './scene/ScenePane.js'
 import { ScreenPane } from './screen/ScreenPane.js'
 import { SettingsProvider } from './settings/SettingsProvider.js'
@@ -186,6 +188,8 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
       if (tab.kind === 'file') return <FileView store={store} tab={tab} readOnly={who.kind === 'device'} />
       if (tab.kind === 'device') return <DevicePane store={store} tab={tab} active={active} mobile />
       if (tab.kind === 'log') return <LogPane store={store} tab={tab} active={active} />
+      if (tab.kind === 'files') return <FilesPane store={store} tab={tab} />
+      if (tab.kind === 'remote-file') return <RemoteFileView store={store} tab={tab} />
       if (tab.kind === 'scene') return <ScenePane store={store} tab={tab} active={active} />
       if (tab.kind === 'screen') return <ScreenPane store={store} tab={tab} active={active} mobile {...screenDeps} />
       if (tab.kind === 'browser') return <BrowserPane store={store} tab={tab} active={active} />
@@ -229,6 +233,10 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
           <DevicePane store={store} tab={tab} active={active} />
         ) : tab.kind === 'log' ? (
           <LogPane store={store} tab={tab} active={active} />
+        ) : tab.kind === 'files' ? (
+          <FilesPane store={store} tab={tab} />
+        ) : tab.kind === 'remote-file' ? (
+          <RemoteFileView store={store} tab={tab} />
         ) : tab.kind === 'scene' ? (
           <ScenePane store={store} tab={tab} active={active} />
         ) : tab.kind === 'screen' ? (

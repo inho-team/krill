@@ -199,6 +199,7 @@ import type {
 } from '@pitter/protocol'
 import { createUnlockGate, sendAdmin, type UnlockGate } from '../admin/unlock.js'
 import { createConnectionsClient, type ConnectionsClient } from './connections.js'
+import { createRemoteFilesClient, type RemoteFilesClient } from './remote-files.js'
 import { createKnowledgeClient, type KnowledgeClient } from './knowledge.js'
 
 /** 기기 WS가 화면에 주는 것: 상태(JSON), 프레임(바이너리, ArrayBuffer), 닫힘(닫기 코드). */
@@ -610,6 +611,8 @@ export interface PitterClient {
   }
   knowledge: KnowledgeClient
   connections: ConnectionsClient
+  /** 저장한 서버의 파일과 전송. */
+  remoteFiles: RemoteFilesClient
 }
 
 export class ApiFailure extends Error {
@@ -1390,6 +1393,7 @@ export function createHttpClient(
     },
     knowledge: createKnowledgeClient(call, admin, base),
     connections: createConnectionsClient(admin),
+    remoteFiles: createRemoteFilesClient(admin),
   }
 }
 

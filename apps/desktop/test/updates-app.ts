@@ -78,25 +78,27 @@ void app.whenReady().then(() => {
       clicked = onClick
     },
   })
-  const actions: Record<string, () => unknown> = {
-    '/auto': () => void check(false),
-    '/manual': () => void check(true),
-    '/click': () => clicked(),
-    '/open': () => void open(),
-    '/minimize': () => win?.minimize(),
-    '/hide': () => win?.hide(),
-    '/close': () => win?.close(),
-    '/destroy': () => win?.destroy(),
-    '/accept-hide': () => (accept = 'hide'),
-    '/accept-stay': () => (accept = 'stay'),
-    '/mode-auto': () => (mode = 'auto'),
-    '/quit': () => app.quit(),
-  }
+  const actions = new Map<string, () => unknown>([
+    ['/auto', () => void check(false)],
+    ['/manual', () => void check(true)],
+    ['/click', () => clicked()],
+    ['/open', () => void open()],
+    ['/minimize', () => win?.minimize()],
+    ['/hide', () => win?.hide()],
+    ['/close', () => win?.close()],
+    ['/destroy', () => win?.destroy()],
+    ['/accept-hide', () => (accept = 'hide')],
+    ['/accept-stay', () => (accept = 'stay')],
+    ['/mode-auto', () => (mode = 'auto')],
+    ['/quit', () => app.quit()],
+  ])
   const server = createServer((req, res) => {
+    const answer = JSON.stringify({ ...state, raised, visible: !!win?.isVisible() })
+    const path = req.url ?? ''
+    if (!actions.has(path)) return void res.end(answer)
+    const act = actions.get(path)!
     // 답을 보낸 뒤에 움직인다. 창이 메인 스레드를 막아도 이 요청은 끝난다.
-    res.end(JSON.stringify({ ...state, raised, visible: !!win?.isVisible() }), () =>
-      setImmediate(() => actions[req.url!]?.()),
-    )
+    res.end(answer, () => setImmediate(() => act()))
   }).listen(0, '127.0.0.1', () => {
     const address = server.address()
     if (address && typeof address === 'object') console.log(`port=${address.port}`)

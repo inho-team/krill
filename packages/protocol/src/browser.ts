@@ -8,6 +8,8 @@ export type BrowserPage = {
   url: string
   title: string
   loading: boolean
+  /** 연 뒤로 다시 읽은 횟수. loading이 잠깐 켜졌다 꺼진 것을 놓쳐도 페이지가 새로 그려졌음을 안다. */
+  loads?: number
   canGoBack: boolean
   canGoForward?: boolean
   /** 확대 비율(%). 100이면 없다. 사이트마다 기억한다. */

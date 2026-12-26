@@ -1,6 +1,6 @@
 // 앱을 시뮬레이터에서 볼 때 붙는 시험용 서버. 실제 pitter 서버 코드에 가짜 orca를 붙인다. 실사용 orca와 설정은 건드리지 않는다.
 // 실행: pnpm --filter @pitter/mobile fake-server
-// 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join|ask|mute|viewonly|pushfail|pushok|conflict|flow|approve|browse|handoff|login|keep|mytab|mypopup|myblock>
+// 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join|ask|mute|viewonly|pushfail|pushok|conflict|flow|approve|browse|handoff|login|keep|mytab|mypopup|myblock|sshsend|sshpause|sshedit|sshdrop|sshrekey>
 // 다른 시험용 서버와 함께 띄우려면 FAKE_APP_PORT, FAKE_CONTROL_PORT로 포트를 바꾼다.
 // 채널은 앱 포트 앞에서 대신 답한다. 가짜 orca에는 Bot이 답할 대화가 없어, 진행 상태와 답을 정해 둔 대로 보인다(규칙은 protocol의 것을 쓴다).
 // 대화는 아래 talks에 있다. 승인 하나를 허용하면 바로 다음 승인이 온다(두 번 누름 확인).
@@ -963,7 +963,11 @@ createServer(async (req, res) => {
         r.pipe(res)
       },
     )
-    inner.on('error', () => res.writeHead(502).end())
+    inner.on('error', () => {
+      // 올리기를 거절한 서버는 답을 먼저 보내고 연결을 닫는다. 그 답은 그대로 두고 남은 본문을 버린다.
+      req.unpipe(inner).resume()
+      if (!res.headersSent) res.writeHead(502).end()
+    })
     return void req.pipe(inner)
   }
   const json = (status: number, body: unknown) =>
