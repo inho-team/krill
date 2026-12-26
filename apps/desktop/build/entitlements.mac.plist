@@ -2,12 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
   <dict>
-    <!-- 아래 셋은 electron-builder 기본값과 같다. -->
+    <!-- electron-builder 기본값에서 disable-library-validation을 뺐다. 넣으면 다른 프로그램의 코드가 Pitter로 돌 수 있다. -->
     <key>com.apple.security.cs.allow-jit</key>
     <true/>
     <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
-    <true/>
-    <key>com.apple.security.cs.disable-library-validation</key>
     <true/>
     <!-- 채팅 음성 입력. 없으면 서명한 앱에서 macOS가 마이크를 막는다. -->
     <key>com.apple.security.device.audio-input</key>

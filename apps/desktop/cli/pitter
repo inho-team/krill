@@ -1,5 +1,6 @@
 #!/bin/sh
-# pitter 명령(옛 이름 krill로도 놓는다). 앱에 든 Electron을 Node로 띄워 같은 폴더의 pitter.mjs를 실행한다.
+# pitter 명령(옛 이름 krill로도 놓는다). 앱에 든 Node로 같은 폴더의 pitter.mjs를 실행한다.
+# 앱의 실행 파일은 Node로 돌지 않게 막아 두었다(electron-builder.yml의 runAsNode).
 set -eu
 
 # ~/.local/bin/pitter 같은 링크를 따라 실제 위치를 찾는다.
@@ -15,4 +16,4 @@ dir=$(CDPATH='' cd -P "$(dirname "$self")" && pwd)
 
 # 부르는 쪽의 Node 설정이 앱의 Node에 섞이지 않게 한다. 프록시 설정이 있으면 로컬 접속이 프록시로 간다.
 unset NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE NODE_USE_ENV_PROXY
-ELECTRON_RUN_AS_NODE=1 exec "$dir/../../MacOS/Pitter" "$dir/pitter.mjs" "$@"
+exec "$dir/../node/node" "$dir/pitter.mjs" "$@"

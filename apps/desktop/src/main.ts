@@ -58,7 +58,7 @@ import {
 } from './remote.js'
 import { pathToFileURL } from 'node:url'
 import { copyOldData } from './old-data.js'
-import { knowledgeFiles } from './knowledge.js'
+import { knowledgeParts } from './knowledge-reader.js'
 import { isHidden } from './hidden.js'
 import { oldName, openWith, withOldKey } from './old-key.js'
 import { touchId } from './passwords/owner.js'
@@ -430,7 +430,7 @@ void app.whenReady().then(async () => {
     sceneKit: join(here, 'scene'),
     videoEngine: videoEnginePath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
     knowledge: {
-      ...knowledgeFiles({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
+      ...knowledgeParts(here),
       // 시험 실행은 사용자의 지식 폴더를 열지 않는다.
       dir: hidden ? join(app.getPath('userData'), 'knowledge') : defaultKnowledgeDir(),
     },

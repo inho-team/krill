@@ -12,6 +12,7 @@ import { readHtml } from '../src/knowledge/reader/html.js'
 import { pdfText } from '../src/knowledge/reader/pdf.js'
 import { read } from '../src/knowledge/reader/read.js'
 import type { ReadJob } from '../src/knowledge/reader/types.js'
+import { nodeReader } from './node-reader.js'
 
 const pdf = (name: string) => readFileSync(new URL(`knowledge-pdf/${name}.pdf`, import.meta.url))
 const utf8 = (text: string) => new TextEncoder().encode(text)
@@ -174,7 +175,7 @@ describe('웹 글', () => {
 })
 
 describe('읽기 프로세스', () => {
-  const real = () => new SourceReader({ file: main, execArgv: ['--import', 'tsx'] })
+  const real = () => new SourceReader({ file: main, spawn: nodeReader })
 
   test('자식 프로세스에서 읽고 결과를 받는다', async () => {
     const reader = real()
@@ -191,7 +192,7 @@ describe('읽기 프로세스', () => {
       if (job.kind === 'pdf') for (;;);
       process.send({ ok: true, text: String(process.pid) }, () => process.exit())
     })`)
-    const reader = new SourceReader({ file, ms: 3000 })
+    const reader = new SourceReader({ file, ms: 3000, spawn: nodeReader })
     const stuck = reader.read({ kind: 'pdf', bytes: utf8('') })
     const next = reader.read({ kind: 'text', bytes: utf8('') })
     expect(await stuck).toEqual({ ok: false, reason: 'timeout' })
@@ -199,7 +200,7 @@ describe('읽기 프로세스', () => {
   })
 
   test('읽다가 죽으면 그 자료를 읽지 못한 것으로 하고, 앱의 환경 변수를 넘기지 않는다', async () => {
-    const dead = new SourceReader({ file: script(`process.on('message', () => process.abort())`) })
+    const dead = new SourceReader({ file: script(`process.on('message', () => process.abort())`), spawn: nodeReader })
     expect(await dead.read({ kind: 'text', bytes: utf8('') })).toEqual({ ok: false, reason: 'broken' })
     process.env.PITTER_TEST_SECRET = '비밀'
     onTestFinished(() => void delete process.env.PITTER_TEST_SECRET)
@@ -207,17 +208,20 @@ describe('읽기 프로세스', () => {
       file: script(
         `process.on('message', () => process.send({ ok: true, text: JSON.stringify(process.env) }, () => process.exit()))`,
       ),
+      spawn: nodeReader,
     })
     const seen = await env.read({ kind: 'text', bytes: utf8('') })
-    expect(seen).toMatchObject({ ok: true, text: expect.stringContaining('ELECTRON_RUN_AS_NODE') })
+    expect(seen).toMatchObject({ ok: true })
     expect(seen).not.toMatchObject({ text: expect.stringContaining('PITTER_TEST_SECRET') })
   })
 
   test('읽기 파일이 없으면 자료 탓으로 돌리지 않고, 끄면 읽던 것을 그만둔다', async () => {
-    await expect(new SourceReader({ file: undefined }).read({ kind: 'text', bytes: utf8('') })).rejects.toMatchObject({
+    await expect(
+      new SourceReader({ file: undefined, spawn: nodeReader }).read({ kind: 'text', bytes: utf8('') }),
+    ).rejects.toMatchObject({
       code: 'knowledge_unavailable',
     })
-    const reader = new SourceReader({ file: script('setInterval(() => {}, 1000)') })
+    const reader = new SourceReader({ file: script('setInterval(() => {}, 1000)'), spawn: nodeReader })
     const run = reader.read({ kind: 'text', bytes: utf8('') })
     setTimeout(() => reader.close(), 200)
     await expect(run).rejects.toBeInstanceOf(ReadStopped)
@@ -228,7 +232,7 @@ describe('자료 넣기', () => {
   async function opened(root = join(temp(), '지식'), file: string = main) {
     const folder = new KnowledgeFolder(root)
     await folder.load()
-    const reader = new SourceReader({ file, execArgv: ['--import', 'tsx'] })
+    const reader = new SourceReader({ file, spawn: nodeReader })
     const read: string[] = []
     const intake = new KnowledgeIntake({
       folder,

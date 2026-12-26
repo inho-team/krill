@@ -21,6 +21,7 @@ import type { AiRun } from '../src/knowledge/ask.js'
 import type { KnowledgeFiles } from '../src/knowledge/knowledge.js'
 import { pair, start } from './external-fixture.js'
 import { screen } from './helpers.js'
+import { nodeReader } from './node-reader.js'
 
 const at = '/api/v1/knowledge'
 const src = (path: string) => fileURLToPath(new URL(`../src/knowledge/${path}`, import.meta.url))
@@ -61,6 +62,7 @@ async function setup(more: Partial<KnowledgeFiles> = {}) {
       dir,
       reader: src('reader/main.ts'),
       indexWorker: src('index-worker.ts'),
+      spawnReader: nodeReader,
       execArgv: ['--import', 'tsx'],
       ai: async (prompt) => {
         prompts.push(prompt)
