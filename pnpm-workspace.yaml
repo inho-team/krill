@@ -2,20 +2,20 @@ packages:
   - packages/*
   - apps/*
 
-# 설치 스크립트를 허용할 패키지(Electron은 설치 때 실행 파일을 받는다).
+# Packages allowed to run install scripts (Electron downloads its executable at install time).
 onlyBuiltDependencies:
   - electron
   - esbuild
 
-# 보안 알림(Dependabot)이 있는 간접 의존성을 고친 버전으로 올린다. 따로 적지 않은 것은 빌드 도구 쪽이다.
+# Raises indirect dependencies with security alerts (Dependabot) to fixed versions. Those without a note belong to build tools.
 overrides:
-  # Windows Squirrel 설치 파일은 만들지 않는다(macOS만 빌드). 이 패키지가 glob 7을 끌어온다.
+  # No Windows Squirrel installer is made (only macOS is built). This package pulls in glob 7.
   electron-builder-squirrel-windows: '-'
   '@electron/asar': ^4.3.4
   'tar@<8.0.2': ^8.0.2
   'semver@>=7.0.0 <7.8.6': ^7.8.6
   'minimatch@>=7.4.0 <11.0.8': ^11.0.8
   'plist@<5.0.1': 5.0.1
-  # 폰 앱의 react-native-svg가 css-select 5로 끌어온다. 앱은 그 CSS 기능(react-native-svg/css)을 쓰지 않는다.
+  # Pulled in by react-native-svg in the phone app through css-select 5. The app does not use that CSS feature (react-native-svg/css).
   'domutils@<4.1.0': ^4.1.0
   'css-what@<8.1.0': ^8.1.0

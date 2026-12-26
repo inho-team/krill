@@ -22,7 +22,7 @@
               {
                 "name": "react-native",
                 "importNames": ["Modal"],
-                "message": "앱 잠금의 덮개에 가려지지 않는다. src/ui/app-lock의 CoveredModal을 쓴다."
+                "message": "The app lock cover does not hide it. Use CoveredModal from src/ui/app-lock."
               }
             ]
           }

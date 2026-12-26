@@ -16,5 +16,5 @@ apps/mobile/.expo/
 apps/mobile/src/terminal/page.generated.ts
 apps/mobile/src/screen/page.generated.ts
 apps/mobile/src/device/page.generated.ts
-# 받은 지도 자료
+# Downloaded map data
 packages/scene/places/
