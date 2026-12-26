@@ -182,5 +182,9 @@ test('경로를 나누고, 폴더 밖을 가리키는 이름을 거른다', () =
   expect(joinPath('/a', 'b')).toBe('/a/b')
   expect([parentOf('/a/b'), parentOf('/a'), parentOf('/')]).toEqual(['/a', '/', '/'])
   expect(nameOf('/a/b/')).toBe('b')
+  // 서버가 준 경로에 /가 길게 이어져도 바로 끝난다(정규식이면 수십 초).
+  const long = `${'/'.repeat(300_000)}a`
+  expect([nameOf(long), nameOf(`${long}/`)]).toEqual(['a', 'a'])
+  expect(parentOf(long)).toHaveLength(299_999)
   expect(['a', '..', '.', '', 'a/b', '...'].map(safeName)).toEqual([true, false, false, false, false, true])
 })

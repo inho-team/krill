@@ -27,7 +27,7 @@ export function shownEntries(l: FolderListing, all: boolean): { entries: RemoteE
 }
 
 export const childOf = (folder: string, name: string) => (folder.endsWith('/') ? folder : `${folder}/`) + name
-export const folderName = (path: string) => path.replace(/\/+$/, '').split('/').pop() || '/'
+export const folderName = (path: string) => path.split('/').filter(Boolean).pop() ?? '/'
 export const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/'
 
 /** 서버가 받는 이름인가. 한글은 서버와 같은 모양(NFC)으로 견준다. */

@@ -15,7 +15,7 @@ import {
   type FolderListing,
   type RemoteEntry,
 } from '@pitter/protocol'
-import { joinPath, parentOf, type RemoteFiles } from '@pitter/connections/files'
+import { joinPath, nameOf, parentOf, type RemoteFiles } from '@pitter/connections/files'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import type * as z from 'zod'
 import { ko } from 'zod/locales'
@@ -165,7 +165,7 @@ const ok = (p: Promise<void>) => p.then(() => ({ ok: true }))
 async function confirmed(files: RemoteFiles, q: { paths: string[]; confirm?: string | undefined }): Promise<void> {
   for (const path of q.paths) {
     if ((await files.lstat(path))?.kind !== 'dir') continue
-    const name = path.replace(/\/+$/, '').split('/').pop()!
+    const name = nameOf(path)
     if (q.confirm?.normalize('NFC') !== name.normalize('NFC'))
       throw refuse('denied', '운영 서버의 폴더는 이름을 적어야 지운다')
     return

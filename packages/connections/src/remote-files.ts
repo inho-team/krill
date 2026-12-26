@@ -65,7 +65,20 @@ export type WriteOptions = {
 export const WRITE_WINDOW = 1024 * 1024
 
 export const joinPath = (dir: string, name: string): string => (dir.endsWith('/') ? dir + name : `${dir}/${name}`)
-export const parentOf = (path: string): string => path.replace(/\/+$/, '').replace(/\/[^/]*$/, '') || '/'
-export const nameOf = (path: string): string => path.replace(/\/+$/, '').split('/').pop() ?? ''
+/** 끝의 /를 뗀다. 정규식(`/\/+$/`)은 /가 길게 이어진 경로에서 길이의 제곱만큼 느려진다. */
+export const trimEnd = (path: string): string => {
+  let end = path.length
+  while (end > 0 && path[end - 1] === '/') end--
+  return path.slice(0, end)
+}
+export const parentOf = (path: string): string => {
+  const clean = trimEnd(path)
+  const at = clean.lastIndexOf('/')
+  return (at < 0 ? clean : clean.slice(0, at)) || '/'
+}
+export const nameOf = (path: string): string => {
+  const clean = trimEnd(path)
+  return clean.slice(clean.lastIndexOf('/') + 1)
+}
 /** 서버가 준 이름을 그대로 믿지 않는다. 폴더 밖을 가리키는 이름을 거른다. */
 export const safeName = (name: string): boolean => name !== '' && name !== '.' && name !== '..' && !/[/\0]/.test(name)

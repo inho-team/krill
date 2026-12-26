@@ -1,4 +1,4 @@
-import { joinPath, nameOf, type RemoteFiles } from '@pitter/connections/files'
+import { joinPath, nameOf, trimEnd, type RemoteFiles } from '@pitter/connections/files'
 import type { RemoveCount } from '@pitter/protocol'
 import { refuse } from './file-errors.js'
 
@@ -10,7 +10,7 @@ const TOGETHER = 16
 /** 서버의 뿌리와 홈 폴더, 그 윗폴더는 지우지 않는다. */
 function guard(paths: string[], home: string): void {
   for (const path of paths) {
-    const clean = path.replace(/\/+$/, '')
+    const clean = trimEnd(path)
     const odd = clean.split('/').some((x) => x === '..' || x === '.')
     if (odd || clean === '' || home === clean || home.startsWith(`${clean}/`))
       throw refuse('denied', '홈 폴더와 그 윗폴더는 지우지 않는다')
