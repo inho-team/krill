@@ -74,6 +74,7 @@ import { TicketsService } from './teams/tickets.js'
 import { WorkflowsService } from './workflows/workflows.js'
 import { UsageGate } from './workflows/usage-gate.js'
 import { WorkflowEngine, type TicketEvent } from './workflows/workflow-engine.js'
+import { DesignChecks } from './design/design-check.js'
 import { SceneShots } from './scenes/scene-shot.js'
 import { SceneService } from './scenes/scenes.js'
 import {
@@ -739,6 +740,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     computer,
     video,
     scenes: { service: scenes, shots: new SceneShots(scenes, browserAgents) },
+    design: new DesignChecks(browserAgents),
     tools: { service: botTools, botOf },
   }
   app.route(

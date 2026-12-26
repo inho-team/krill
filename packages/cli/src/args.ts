@@ -11,8 +11,13 @@ export class UsageError extends Error {}
 /** --help를 받았다(종료 코드 0). */
 export class HelpAsked extends Error {}
 
-/** 옵션과 위치 인자를 읽는다. 위치 인자 수가 다르면 사용법 오류. */
-export function args<T extends NonNullable<ParseArgsConfig['options']>>(argv: string[], options: T, count: number) {
+/** 옵션과 위치 인자를 읽는다. 위치 인자 수가 count부터 max까지가 아니면 사용법 오류. */
+export function args<T extends NonNullable<ParseArgsConfig['options']>>(
+  argv: string[],
+  options: T,
+  count: number,
+  max = count,
+) {
   let parsed
   try {
     parsed = parseArgs({
@@ -25,7 +30,8 @@ export function args<T extends NonNullable<ParseArgsConfig['options']>>(argv: st
     throw new UsageError((e as Error).message)
   }
   if ((parsed.values as { help?: boolean }).help) throw new HelpAsked()
-  if (parsed.positionals.length !== count) throw new UsageError('인자 수가 맞지 않다.')
+  const given = parsed.positionals.length
+  if (given < count || given > max) throw new UsageError('인자 수가 맞지 않다.')
   return parsed
 }
 

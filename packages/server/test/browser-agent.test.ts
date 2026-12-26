@@ -23,6 +23,7 @@ function rig(settings = new Map<string, unknown>()) {
       return (await next.shift()?.(a, signal)) ?? { receipt: {} }
     },
     control: async () => {},
+    measure: () => Promise.reject(new Error('재지 않는다')),
     pickOne: async () => undefined,
     stepOne: async () => undefined,
     mark: async () => {},
@@ -34,7 +35,7 @@ function rig(settings = new Map<string, unknown>()) {
   fake.host.cdp = async () => cdp
   const service = new BrowserService({ store, host: fake.host, pitterPorts: () => [47800] })
   const agents = new BrowserAgents({ browser: service, store, attach: async () => driver, now: () => now })
-  return { fake, service, agents, settings, acts, next, pass: (ms: number) => (now += ms) }
+  return { fake, service, agents, driver, settings, acts, next, pass: (ms: number) => (now += ms) }
 }
 const code = (c: string) => expect.objectContaining({ code: c })
 const MIN = 60_000
@@ -246,4 +247,24 @@ test('페이지가 패스키를 기다리면 에이전트에게 알리고, 창�
   fake.events.state(`${id}-p1`, { passkey: null })
   await agents.act(run.id, { page: 'p1', action: { do: 'dialog', accept: false } })
   expect(acts.at(-1)).toBe('dialog')
+})
+
+test('실행 중인 공간만 재고, 사용자가 가져가면 멈춘다', async () => {
+  const { agents, driver } = rig()
+  const s = agents.create({ name: '검사' })
+  const run = agents.start(s.id)
+  await agents.act(run.id, { open: 'https://a.example/' })
+  const size = { width: 390, height: 844 }
+  driver.measure = (_size, _focus, signal) =>
+    new Promise((_r, bad) => signal.addEventListener('abort', () => bad(signal.reason as Error)))
+  const work = agents.measure(run.id, 'p1', size, true)
+  await Promise.all([
+    expect(work).rejects.toEqual(code('user_in_control')),
+    new Promise((r) => setTimeout(r)).then(() => agents.take(s.id)),
+  ])
+  // 돌려받은 뒤에도 끊긴 실행으로는 재지 못한다.
+  await agents.giveBack(s.id)
+  await expect(agents.measure(run.id, 'p1', size, true)).rejects.toEqual(code('user_in_control'))
+  run.end()
+  await expect(agents.measure(run.id, 'p1', size, true)).rejects.toEqual(code('run_ended'))
 })

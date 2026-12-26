@@ -27,6 +27,7 @@ async function rig() {
     run: async () => ({ receipt: {} }),
     control: async () => {},
     input: () => {},
+    measure: () => Promise.reject(new Error('재지 않는다')),
     pickOne: (signal) =>
       new Promise((r) => {
         choose = r

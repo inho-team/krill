@@ -60,7 +60,7 @@ export function fakeBrowser() {
     },
     control: (id, who) => void calls.push(`control ${id} ${who}`),
     lend: (id, on) => void calls.push(`${on ? 'lend' : 'reclaim'} ${id}`),
-    resize: (id, { width, height }) => void calls.push(`resize ${id} ${width}x${height}`),
+    resize: (id, size) => void calls.push(`resize ${id} ${size ? `${size.width}x${size.height}` : '원래'}`),
     resetLogin: () => void calls.push('reset login'),
     message: async () => true,
     copyLogin: async (from, to, site) => {

@@ -29,6 +29,8 @@ import {
   type CliBrowserResult,
   type CliBrowserSpace,
   type CliBrowserWait,
+  type DesignSize,
+  type Measured,
 } from '@pitter/protocol'
 import { parseSite, siteOf } from './browser-site.js'
 import { BrowserError } from './browser-url.js'
@@ -36,6 +38,8 @@ import type { BrowserService } from './browser.js'
 
 export type Driver = {
   run(action: BrowserPageAction, signal: AbortSignal): Promise<ActionResult>
+  /** 지금 화면을 잰다. */
+  measure(size: DesignSize, focus: boolean, signal: AbortSignal): Promise<Measured>
   /** 조작하는 쪽을 바꾼다. */
   control(who: Operator): Promise<void>
   /** 원격 화면의 입력. */
@@ -57,7 +61,8 @@ type Meta = { id: string; name: string; ticket?: string; me?: string }
 /** 사용자가 답했는데 듣는 명령이 없는 공간. handoff: 조작을 마치고 돌려줬다, answer: 요청에 답했다. */
 export type Resumed = Meta & { why: 'handoff' | 'answer' }
 type Space = Meta & {
-  run?: { id: string; stop: AbortController }
+  /** sized: 이 실행이 크기를 바꾼 공간이나 페이지. */
+  run?: { id: string; stop: AbortController; sized?: string }
   /** 끝나지 않은 동작 수와, 마지막으로 일한 시각. 쉬는 공간을 가릴 때 쓴다. */
   busy: number
   used: number
@@ -216,7 +221,10 @@ export class BrowserAgents {
     const s = this.mine(id)
     if (s.run)
       throw new BrowserError('busy', '이 공간에서 다른 스크립트가 실행 중이다. 끝난 뒤 다시 하거나 새 공간을 만든다.')
-    const run = { id: `run_${randomBytes(12).toString('base64url')}`, stop: new AbortController() }
+    const run: NonNullable<Space['run']> = {
+      id: `run_${randomBytes(12).toString('base64url')}`,
+      stop: new AbortController(),
+    }
     s.run = run
     s.popups = []
     s.used = this.now()
@@ -229,17 +237,15 @@ export class BrowserAgents {
         if (s.run !== run) return
         delete s.run
         s.used = this.now()
+        // 사용자가 가져갔으면 크기는 이미 그쪽에 맞춰졌다.
+        if (run.sized && this.spaces.get(id) === s && s.operator === 'agent') this.opts.browser.resize(run.sized, null)
         this.opts.browser.refresh()
       },
     }
   }
 
   async act(runId: string, input: CliBrowserAct): Promise<CliBrowserResult> {
-    const s = [...this.spaces.values()].find((x) => x.run?.id === runId)
-    if (!s) throw new BrowserError('run_ended', '이 실행은 이미 끝났다. 스크립트를 다시 실행한다.')
-    const { signal } = s.run!.stop
-    // 제어권이 바뀐 실행은 돌려받은 뒤에도 이어지지 않는다.
-    signal.throwIfAborted()
+    const { s, signal } = this.running(runId)
     s.busy++
     try {
       const done = await this.perform(s, input, signal)
@@ -250,6 +256,37 @@ export class BrowserAgents {
       s.busy--
       s.used = this.now()
     }
+  }
+
+  /** 실행 중인 공간의 페이지를 잰다. 스크립트가 아니라 UI 검사만 부른다. */
+  async measure(runId: string, name: string, size: DesignSize, focus: boolean): Promise<Measured> {
+    const { s, signal } = this.running(runId)
+    s.busy++
+    try {
+      const driver = await this.driver(this.page(s, name).id)
+      signal.throwIfAborted()
+      return await driver.measure(size, focus, signal)
+    } finally {
+      s.busy--
+      s.used = this.now()
+    }
+  }
+
+  /** 실행 중인 공간이나 그 안의 한 페이지의 크기를 바꾼다. 실행이 끝나면 원래대로 돌아간다. */
+  setSize(runId: string, size: DesignSize, page?: string): void {
+    const { s } = this.running(runId)
+    const id = page === undefined ? s.id : this.page(s, page).id
+    s.run!.sized = id
+    this.opts.browser.resize(id, size)
+  }
+
+  private running(runId: string): { s: Space; signal: AbortSignal } {
+    const s = [...this.spaces.values()].find((x) => x.run?.id === runId)
+    if (!s) throw new BrowserError('run_ended', '이 실행은 이미 끝났다. 스크립트를 다시 실행한다.')
+    const { signal } = s.run!.stop
+    // 제어권이 바뀐 실행은 돌려받은 뒤에도 이어지지 않는다.
+    signal.throwIfAborted()
+    return { s, signal }
   }
 
   /**

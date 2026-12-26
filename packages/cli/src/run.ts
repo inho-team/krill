@@ -13,6 +13,7 @@ import { args, bodyText, flat, HelpAsked, json, text, UsageError } from './args.
 import { browser } from './browser.js'
 import { call, CliError, connectionFile, isWaiting } from './client.js'
 import { computer } from './computer.js'
+import { design } from './design.js'
 import { install, update } from './install.js'
 import { host, session, worktree } from './lookup.js'
 import { close, read, send, start, stop, wait } from './messages.js'
@@ -115,6 +116,9 @@ const USAGE = `사용법:
   pitter scene save <폴더> [--json]
   pitter scene shot <장면> [--view x,z,방향[,높이[,각도]]] [--version 판] [--out 파일.png] [--json]
   pitter scene pull <장면> [--to 폴더] [--version 판] [--json]
+  pitter design check <주소> [--size 1440x900,390x844] [--wait-for 대상] [--design 파일] [--rule 규칙,…]
+                      [--against 결과.json] [--out 폴더] [--json]
+  pitter design check --space <공간> --page p1 [같은 옵션]
   pitter tool list [--json]
   pitter tool show <이름> [--json]
   pitter tool save <폴더> [--json]
@@ -127,6 +131,16 @@ const USAGE = `사용법:
 
 /** 하위 명령이 종료 코드를 정하는 세션 명령. 나머지는 조회(lookup)다. */
 const MESSAGES = new Map(Object.entries({ start, send, wait, read, stop, close }))
+
+/** 앱이 있는 컴퓨터에서만 되는 명령. */
+const LOCAL = new Map(
+  Object.entries({
+    browser: { name: '브라우저', run: browser },
+    video: { name: '영상', run: video },
+    scene: { name: '3D 장면', run: scene },
+    design: { name: 'UI 검사', run: design },
+  }),
+)
 
 const One = z.object({ ticket: CliTicket })
 const Many = z.object({ tickets: z.array(CliTicket) })
@@ -212,7 +226,7 @@ function skills(command: string | undefined, argv: string[], io: Io): void {
   io.out(guide)
 }
 
-/** pitter 명령. 0 성공, 1 실행 실패, 2 잘못된 사용법, 3 사용자의 답을 기다리거나 사용자가 브라우저 공간을 씀. tool run은 도구의 종료 코드를 낸다. */
+/** pitter 명령. 0 성공, 1 실행 실패(design check는 오류를 찾았을 때도), 2 잘못된 사용법, 3 사용자의 답을 기다리거나 사용자가 브라우저 공간을 씀. tool run은 도구의 종료 코드를 낸다. */
 export async function run(argv: string[], io: Io): Promise<number> {
   const [group, command, ...rest] = argv
   try {
@@ -224,16 +238,12 @@ export async function run(argv: string[], io: Io): Promise<number> {
     if (group === 'task') return await task(command, rest, io)
     if (group === 'terminal') return await terminal(command, rest, io)
     if (group === 'tool') return await tool(command, rest, io, io.exec)
-    if (group === 'browser' && connectionFile(io))
-      throw new CliError('브라우저 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
-    if (group === 'browser') return await browser(command, rest, io)
     if (group === 'computer') return await computer(command, rest, io)
-    if (group === 'video' && connectionFile(io))
-      throw new CliError('영상 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
-    if (group === 'video') return await video(command, rest, io)
-    if (group === 'scene' && connectionFile(io))
-      throw new CliError('3D 장면 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
-    if (group === 'scene') return await scene(command, rest, io)
+    const local = LOCAL.get(group ?? '')
+    if (local) {
+      if (connectionFile(io)) throw new CliError(`${local.name} 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.`)
+      return await local.run(command, rest, io)
+    }
     if (group === 'ticket') await ticket(command, rest, io)
     else if (group === 'host') await host(command, rest, io)
     else if (group === 'worktree') await worktree(command, rest, io)

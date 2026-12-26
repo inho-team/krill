@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import type {
   CliComputerView,
   CliBrowserSpace,
+  CliDesignChecked,
   CliHost,
   CliHostReport,
   CliSent,
@@ -265,10 +266,23 @@ function sceneReply(pathname: string, hasBody: boolean): unknown {
 }
 export const sceneFolder = (dir: string, files: Record<string, string> = sceneFiles) => toolFolder(dir, files)
 
+/** 오류가 없는 검사 결과. */
+const designReply: CliDesignChecked = {
+  report: {
+    version: 1,
+    conditions: { url: 'http://localhost:5173/settings', sizes: ['1440x900'], rules: ['contrast'], palette: null },
+    groups: [],
+    unknown: { contrast: 0, token: 0, frames: 0, canvas: 0, nodes: 0, focus: false },
+    ignored: 0,
+  },
+  shots: [{ size: '1440x900', url: 'http://localhost:5173/settings', png: b64('PNG') }],
+}
+
 /** 서버가 경로마다 주는 응답. */
 export function replyFor(url: string, hasBody = false): unknown {
   const { pathname } = new URL(url, 'http://x')
   if (pathname.includes('/scenes')) return sceneReply(pathname, hasBody)
+  if (pathname.endsWith('/design/check')) return designReply
   if (pathname.includes('/video/'))
     return pathname.endsWith('/jobs') && hasBody ? { job: videoJob } : videoReply(pathname)
   if (pathname.includes('/computer/')) return computerReply(pathname.split('/').at(-1)!)

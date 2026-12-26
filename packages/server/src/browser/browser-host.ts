@@ -84,8 +84,8 @@ export interface BrowserHost {
   control(spaceId: string, who: Operator): void
   /** 내 페이지를 폰에 빌려준다. Pitter 창에서 떼어 보이지 않는 곳에 그리고, 돌려받으면 다시 창에 놓을 수 있다. */
   lend(pageId: string, on: boolean): void
-  /** 원격 화면에 맞춘 페이지 크기. 공간이나, 빌려준 내 페이지의 id를 받는다. 조작하는 쪽이 바뀌면 원래대로 돌아간다. */
-  resize(id: string, size: { width: number; height: number }): void
+  /** 원격 화면이나 UI 검사에 맞춘 페이지 크기. 공간이나 페이지의 id를 받는다. null이거나 조작하는 쪽이 바뀌면 원래대로 돌아간다. */
+  resize(id: string, size: { width: number; height: number } | null): void
   /** 사용자가 조작하는 페이지의 경고 창을 사용자에게 묻는다. */
   message(pageId: string, d: { type: string; message: string }): Promise<boolean>
   /** 한 사이트의 쿠키와 localStorage만 다른 공간으로 복사하고 옮긴 수를 준다. */

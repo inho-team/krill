@@ -1,7 +1,9 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { DESIGN_PAGES } from './design-pages.js'
 
 const FIXTURES: Record<string, string> = {
+  ...DESIGN_PAGES,
   // 고를 요소. 눌리면 제목에 남는다.
   '/pick': `<!doctype html><title>고르기</title><body style="margin:0;height:3000px" onclick="document.title='눌림'">
     <button id=buy style="position:absolute;left:40px;top:40px;width:200px;height:60px;background:rgb(200,0,0);border:0">사기</button>

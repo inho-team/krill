@@ -315,8 +315,7 @@ export function createBrowserHost(opts: {
   const lent = new Map<string, boolean>()
   /** 투명 창에 두는 페이지: 에이전트 페이지와 빌려준 내 페이지. */
   const staged = (p: Page) => p.owner === 'agent' || lent.has(p.id)
-  const sizeKey = (p: Page) => (p.owner === 'user' ? p.id : p.spaceId)
-  /** 원격 화면에 맞춘 크기. 공간이나 빌려준 내 페이지마다 하나다. 없으면 BROWSER_AGENT_SIZE다. */
+  /** 원격 화면이나 UI 검사에 맞춘 크기. 공간이나 페이지마다 하나다. 없으면 BROWSER_AGENT_SIZE다. */
   const sizes = new Map<string, { width: number; height: number }>()
   const byUser = (p: Page) => p.owner === 'user' || taken.has(p.spaceId)
   /** 공간마다 연 적이 있는 출처. localStorage를 옮길 때 쓴다. */
@@ -503,7 +502,7 @@ export function createBrowserHost(opts: {
   }
   /** 투명 창에 있는 페이지의 크기를 맞춘다. 창 밖으로 나간 부분은 그려지지 않으므로 창도 맞춘다. */
   const fit = (p: Page) => {
-    const size = sizes.get(sizeKey(p)) ?? BROWSER_AGENT_SIZE
+    const size = sizes.get(p.id) ?? (p.owner === 'agent' ? sizes.get(p.spaceId) : undefined) ?? BROWSER_AGENT_SIZE
     const all = [BROWSER_AGENT_SIZE, ...sizes.values()]
     agentStage().setContentSize(Math.max(...all.map((s) => s.width)), Math.max(...all.map((s) => s.height)))
     p.view.setBounds({ x: 0, y: 0, ...size })
@@ -534,10 +533,8 @@ export function createBrowserHost(opts: {
     void docks.drop(p.id)
     detach(p)
     if (staged(p)) offStage(p)
-    if (p.owner === 'user') {
-      lent.delete(p.id)
-      sizes.delete(p.id)
-    }
+    sizes.delete(p.id)
+    if (p.owner === 'user') lent.delete(p.id)
     return true
   }
 
@@ -1883,6 +1880,7 @@ export function createBrowserHost(opts: {
       sizes.delete(spaceId)
       for (const p of pages.values()) {
         if (p.spaceId !== spaceId || p.view.webContents.isDestroyed()) continue
+        sizes.delete(p.id)
         if (who !== 'user') {
           settle(p, { ok: false })
           detach(p)
@@ -1919,9 +1917,16 @@ export function createBrowserHost(opts: {
       emulate(p)
     },
     resize: (id, size) => {
-      sizes.set(id, size)
+      if (size) sizes.set(id, size)
+      else sizes.delete(id)
       for (const p of pages.values())
-        if (sizeKey(p) === id && staged(p) && !p.placed && !p.view.webContents.isDestroyed()) fit(p)
+        if (
+          (p.id === id || (p.owner === 'agent' && p.spaceId === id)) &&
+          staged(p) &&
+          !p.placed &&
+          !p.view.webContents.isDestroyed()
+        )
+          fit(p)
     },
     message: async (pageId, d) => {
       const w = opts.window()

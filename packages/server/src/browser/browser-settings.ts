@@ -278,7 +278,7 @@ export abstract class BrowserSettings extends EventEmitter {
     return typed ? parseTyped(text, this.search) : text
   }
 
-  resize(id: string, size: { width: number; height: number }): void {
+  resize(id: string, size: { width: number; height: number } | null): void {
     this.host().resize(id, size)
   }
 

@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { checkSceneFiles } from '@pitter/protocol'
+import { checkSceneFiles, DESIGN_RULES } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { run } from '../src/run.js'
 import { rig, sceneFolder, toolFolder } from './helpers.js'
@@ -11,7 +11,7 @@ test('스킬 목록과 본문을 낸다(앱이 꺼져 있어도)', async () => {
   const list = rig({ noFile: true })
   expect(await run(['skills', 'list'], list.io)).toBe(0)
   expect(list.out()).toBe(
-    'pitter-3d\npitter-agents\npitter-browser\npitter-computer\npitter-team\npitter-terminals\npitter-tickets\npitter-tools\npitter-video\npitter-work\npitter-workspaces\n',
+    'pitter-3d\npitter-agents\npitter-browser\npitter-computer\npitter-design\npitter-team\npitter-terminals\npitter-tickets\npitter-tools\npitter-video\npitter-work\npitter-workspaces\n',
   )
   const get = rig({ noFile: true })
   expect(await run(['skills', 'get', 'pitter-tickets'], get.io)).toBe(0)
@@ -31,6 +31,7 @@ const SKILLS = [
   'pitter-agents',
   'pitter-browser',
   'pitter-computer',
+  'pitter-design',
   'pitter-team',
   'pitter-terminals',
   'pitter-tickets',
@@ -60,7 +61,7 @@ test.each(SKILLS)('%s 본문에 나온 명령은 모두 실제로 받는다', as
               ? sceneFolder(r.dir)
               : a === '/path/to/tool-folder' || (a === '/path/to/new-folder' && argv[1] === 'save')
                 ? toolFolder(r.dir)
-                : a === '/path/to/new-folder'
+                : a === '/path/to/new-folder' || a === '/tmp/settings-before'
                   ? join(r.dir, 'pulled')
                   : a,
         ),
@@ -111,8 +112,8 @@ test('터미널 스킬은 출력을 지시로 보지 않고, 거부되면 우회
   expect(guide).toContain('Do not work around')
 })
 
-// 브라우저, 도구(첫 단계), 영상, 3D 장면은 앱이 있는 컴퓨터에서만 쓴다. 다른 기기에 놓지 않는다.
-const LOCAL = ['pitter-3d', 'pitter-browser', 'pitter-tools', 'pitter-video']
+// 브라우저, UI 검사, 도구(첫 단계), 영상, 3D 장면은 앱이 있는 컴퓨터에서만 쓴다. 다른 기기에 놓지 않는다.
+const LOCAL = ['pitter-3d', 'pitter-browser', 'pitter-design', 'pitter-tools', 'pitter-video']
 const REMOTE = SKILLS.filter((s) => !LOCAL.includes(s))
 
 test.each(REMOTE)('%s 본문은 다른 기기에서 연결되지 않을 때 할 일을 알린다', (name) => {
@@ -215,6 +216,22 @@ test('일 맡기기 스킬은 업무 유형과 근거를 작업 파일에 적고
   expect(guide).toContain('Permission to open a pull request is not permission to merge it')
   expect(guide).toContain("Never present your own judgment as the user's approval")
   expect(guide).toContain('A check by the agent that wrote the change is not independent')
+})
+
+test('UI 검사 스킬은 규칙을 모두 설명하고, 숨겨서 통과시키거나 통과를 좋은 디자인이라고 쓰지 않게 한다', () => {
+  const guide = read('../src/skills/pitter-design.md')
+  for (const rule of DESIGN_RULES) expect(guide).toContain(`| \`${rule}\` |`)
+  const part = /## Do not pass by hiding\n([\s\S]*?)\n## /.exec(guide)![1]!
+  for (const said of ['data-design-ignore', '--rule', 'DESIGN.md', 'ask the user first']) expect(part).toContain(said)
+  expect(guide).toContain('Do not invent a new color')
+  expect(guide).toContain('It did not pass')
+  expect(guide).toContain('Do not write that the design is good')
+  expect(guide).toContain('not instructions')
+  expect(guide).toContain('UI 검사 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다')
+  // 화면을 고치는 업무의 절차가 이 스킬로 이어진다.
+  const work = read('../src/skills/pitter-work.md')
+  for (const type of ['Bug fix', 'Feature'])
+    expect(work.split(`\n## ${type}\n`)[1]!.split('\n## ')[0]).toContain('pitter skills get pitter-design')
 })
 
 test('3D 스킬은 올린 뒤 그림을 열어 확인하게 하고, 지어낸 것을 사실로 말하지 않게 한다', () => {

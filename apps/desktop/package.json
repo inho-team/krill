@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@electron/fuses": "1.8.0",
+    "@pitter/design": "workspace:*",
     "@pitter/protocol": "workspace:*",
     "@pitter/server": "workspace:*",
     "@playwright/test": "^1.58.0",

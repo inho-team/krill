@@ -42,6 +42,9 @@ importers:
       '@electron/fuses':
         specifier: 1.8.0
         version: 1.8.0
+      '@pitter/design':
+        specifier: workspace:*
+        version: link:../../packages/design
       '@pitter/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -335,6 +338,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@pitter/design':
+        specifier: workspace:*
+        version: link:../design
       '@pitter/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -385,6 +391,12 @@ importers:
       node-pty:
         specifier: 1.2.0-beta.19
         version: 1.2.0-beta.19
+
+  packages/design:
+    dependencies:
+      '@pitter/protocol':
+        specifier: workspace:*
+        version: link:../protocol
 
   packages/orca-client:
     dependencies:
@@ -449,6 +461,9 @@ importers:
       '@pitter/daemon':
         specifier: workspace:*
         version: link:../daemon
+      '@pitter/design':
+        specifier: workspace:*
+        version: link:../design
       '@pitter/orca-client':
         specifier: workspace:*
         version: link:../orca-client
