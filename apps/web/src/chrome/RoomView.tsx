@@ -1,3 +1,4 @@
+import { memberLabel } from '@pitter/protocol'
 import { Configure } from './ChannelSetup.js'
 import { useCommandPicker } from '../agent/CommandPicker.js'
 import { BotTools, type BotToolsClient } from './BotTools.js'
@@ -339,7 +340,7 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
         </div>
       </>
     )
-  const title = dm ? dm.name : '# ' + room?.name
+  const title = dm ? memberLabel(dm) : '# ' + room?.name
   const root = messages.find((m) => m.id === thread)
   const explicit = dm ? [] : mentions(r.draft, participants, false, invited)
   const recipients = explicit.length
@@ -459,7 +460,7 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
       >
         {!messages.length && (
           <div className="room-intro">
-            <h2>{title}</h2>
+            <h2>{dm?.name ?? title}</h2>
             {p.workflows.some(
               (w) =>
                 w.on &&

@@ -1,3 +1,4 @@
+import { botIcon, memberLabel } from '@pitter/protocol'
 import { PromptCacheTimer } from './PromptCacheTimer.js'
 import {
   memberSession,
@@ -55,8 +56,26 @@ export function memberLine(m: Member, agents: Record<string, AgentSummary[]>, no
   return s.lastMessage ?? s.title ?? m.role
 }
 
-/** 팀원 아바타: 첫 글자, 팀원색, 흰 글자. */
-export function Avatar({ m, size, font }: { m: Pick<Member, 'name' | 'color'>; size: number; font: number }) {
+/** 아이콘이 없는 옛 서버에서는 이름 첫 글자를 쓴다. */
+export function Avatar({
+  m,
+  size,
+  font,
+}: {
+  m: Pick<Member, 'name' | 'color' | 'iconId'>
+  size: number
+  font: number
+}) {
+  if (m.iconId !== undefined)
+    return (
+      <img
+        alt=""
+        width={size}
+        height={size}
+        style={{ flex: 'none' }}
+        src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(botIcon(m.iconId))}`}
+      />
+    )
   return (
     <span
       aria-hidden="true"
@@ -319,7 +338,7 @@ function MemberRow(p: {
                 textOverflow: 'ellipsis',
               }}
             >
-              {m.name}
+              {memberLabel(m)}
             </span>
             {p.lead && (
               <span title={t('team.lead')} style={{ flex: 'none', fontSize: 11, color: 'var(--accent)' }}>

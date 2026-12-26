@@ -134,7 +134,7 @@ export function MemberDialog({
       <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12 }}>
           <Avatar
-            m={{ name: d.name || '?', color: d.name ? (member?.color ?? '#D0694A') : 'var(--muted2)' }}
+            m={{ ...member, name: d.name || '?', color: d.name ? (member?.color ?? '#D0694A') : 'var(--muted2)' }}
             size={52}
             font={20}
           />
