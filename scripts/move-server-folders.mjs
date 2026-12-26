@@ -1,6 +1,7 @@
-// packages/server/src의 파일을 기능별 폴더로 옮기고 import 경로를 고친다. 다시 실행해도 된다.
-// 이 이동 전에 갈라진 브랜치는 먼저 main을 합쳐 충돌을 풀고, 그다음 실행해 새 파일에 남은 옛 경로를 고친다.
-// 합치기 전에 실행하면 충돌이 크게 늘어난다(Git은 옮긴 파일의 수정을 스스로 따라간다).
+// Moves the files in packages/server/src into folders by feature and fixes import paths. Safe to run again.
+// On a branch that split off before this move, merge main and resolve conflicts first, then run this to fix old paths
+// left in new files.
+// Running it before the merge greatly increases conflicts (Git follows edits to moved files by itself).
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, posix } from 'node:path'
@@ -46,7 +47,7 @@ for (const [folder, names] of Object.entries(FOLDERS))
   for (const name of names.split(' ')) moves.set(`${SRC}/${name}.ts`, `${SRC}/${folder}/${name}.ts`)
 
 const CODE = /\.(ts|tsx|mts|mjs)$/
-// 옮기기 전 위치를 기준으로 import를 풀어 새 위치에 맞게 다시 쓴다.
+// Resolves imports from the location before the move and rewrites them for the new location.
 const rewrite = (file, text) => {
   const home = moves.get(file) ?? file
   return text.replace(/(\b(?:from|import|mock)\s*\(?\s*)(['"])(\.\.?\/[^'"\n]+)\2/g, (all, head, quote, spec) => {
@@ -62,7 +63,7 @@ const rewrite = (file, text) => {
 const changed = []
 for (const file of list('packages', 'apps').filter((f) => CODE.test(f))) {
   const text = readFileSync(file, 'utf8')
-  // 주석이 가리키는 경로도 함께 고친다.
+  // Also fix paths mentioned in comments.
   const next = rewrite(file, text).replace(/packages\/server\/src\/[\w-]+\.ts/g, (path) => moves.get(path) ?? path)
   if (next !== text) {
     writeFileSync(file, next)
@@ -72,9 +73,9 @@ for (const file of list('packages', 'apps').filter((f) => CODE.test(f))) {
 let count = 0
 for (const [from, to] of moves) {
   if (!existsSync(from)) continue
-  if (existsSync(to)) throw new Error(`옮길 자리에 이미 파일이 있다: ${to}`)
+  if (existsSync(to)) throw new Error(`A file already exists at the destination: ${to}`)
   mkdirSync(dirname(to), { recursive: true })
-  // 아직 더하지 않은 파일은 git mv가 받지 않는다.
+  // git mv does not accept files that have not been added yet.
   git('add', '--', from)
   git('mv', from, to)
   count++
@@ -88,6 +89,6 @@ if (existsSync(limits)) {
 if (changed.length)
   execFileSync('npx', ['prettier', '--write', '--log-level', 'warn', ...changed], { stdio: 'inherit' })
 
-console.log(`파일 ${count}개를 옮기고 ${changed.length}개의 경로를 고쳤다.`)
+console.log(`Moved ${count} files and fixed paths in ${changed.length}.`)
 const loose = list(SRC).filter((f) => posix.dirname(f) === SRC && f.endsWith('.ts') && f !== `${SRC}/index.ts`)
-if (loose.length) console.log(`폴더를 정하지 않은 파일이다. 직접 옮긴다:\n  ${loose.join('\n  ')}`)
+if (loose.length) console.log(`These files have no folder assigned. Move them by hand:\n  ${loose.join('\n  ')}`)
