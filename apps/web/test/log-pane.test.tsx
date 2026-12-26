@@ -33,7 +33,7 @@ function Pane({ store }: { store: PitterStore }) {
 const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
 const line = (seq: number, text: string, level: 'info' | 'error' = 'info') => ({ seq, at: '', level, text })
 
-test('새 줄만 이어 묻고, 서버가 다시 켜지면 처음부터 보인다', async () => {
+test('asks only for new lines, and shows from the start when the server restarts', async () => {
   let chunk: LogChunk = { log: 'A', lines: [line(1, 'one')] }
   const { asked } = rig(() => chunk)
   await tick()
@@ -48,7 +48,7 @@ test('새 줄만 이어 묻고, 서버가 다시 켜지면 처음부터 보인�
   expect(screen.getByRole('log').textContent).toContain('fresh')
 })
 
-test('수준과 글로 거르고, 지우고, 멈춘다', async () => {
+test('filters by level and text, clears, and pauses', async () => {
   const { asked } = rig((r) => ({ log: 'A', lines: r.log ? [] : [line(1, 'hello'), line(2, 'boom', 'error')] }))
   await tick()
   fireEvent.change(screen.getByLabelText('Level'), { target: { value: 'error' } })
@@ -64,7 +64,7 @@ test('수준과 글로 거르고, 지우고, 멈춘다', async () => {
   expect(asked).toHaveLength(n)
 })
 
-test('읽지 못하면 까닭을 보이고 천천히 다시 묻는다', async () => {
+test('shows the reason when it cannot read, and asks again slowly', async () => {
   let down = true
   const { asked } = rig(() => {
     if (down) throw new Error('Shutdown')
@@ -80,13 +80,13 @@ test('읽지 못하면 까닭을 보이고 천천히 다시 묻는다', async ()
   expect(screen.getByText('back')).toBeTruthy()
 })
 
-test('로그 탭은 하나만 두고 출처를 바꾼다', async () => {
+test('keeps a single log tab and changes its source', async () => {
   const { store, asked } = rig(() => ({ log: '', lines: [] }))
   await tick()
   act(() => store.openLog({ kind: 'device', deviceId: 'ios:1' }, 'iOS · phone'))
   await tick()
   expect(store.get().tabs).toHaveLength(1)
-  // 꺼진 기기여도 지금 보는 출처의 이름은 남는다.
+  // The name of the current source stays even if its device is off.
   expect(screen.getByLabelText<HTMLSelectElement>('Log source').selectedOptions[0]!.textContent).toBe('iOS · phone')
   fireEvent.click(screen.getByLabelText('Include system logs'))
   await tick()

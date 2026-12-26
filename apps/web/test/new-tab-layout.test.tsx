@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS, SettingsPatch, mergeSettings } from '@pitter/protocol
 import { I18nProvider } from '../src/i18n/index.js'
 import { MenuEditor, visibleMenu } from '../src/settings/MenuEditor.js'
 
-test('메뉴는 저장한 순서에서 중복을 없애고 새 항목을 기본 앞 항목 뒤에 배치하며 터미널을 유지한다', () => {
+test('the menu removes duplicates from the saved order, puts new items after their default predecessor and keeps the terminal', () => {
   const layout = { order: ['browser', 'logs', 'terminal', 'logs'], hidden: ['terminal', 'screens'] }
   expect(visibleMenu(layout)).toEqual(['browser', 'mobile-emulator', 'scenes', 'logs', 'terminal'])
   expect(visibleMenu(layout, true)).toEqual(['browser', 'logs', 'terminal'])
@@ -16,7 +16,7 @@ test('메뉴는 저장한 순서에서 중복을 없애고 새 항목을 기본 
     DEFAULT_SETTINGS.newTabMenuLayout,
   )
 })
-test('현재 환경에 없는 항목의 위치와 숨김 상태를 유지한다', () => {
+test('keeps the position and hidden state of items missing in the current environment', () => {
   const layout = { order: ['terminal', 'plugin-file:chart', 'browser', 'logs'], hidden: ['plugin-file:chart'] }
   const save = vi.fn()
   render(

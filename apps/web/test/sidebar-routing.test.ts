@@ -22,7 +22,7 @@ const repos: TreeRepo[] = [
   },
 ]
 
-test('다른 저장소에 속한 검색 결과도 부모 아래에 한 번만 둔다', () => {
+test('places a search result from another repository under its parent only once', () => {
   const { list } = workspaceList(repos, [], 'mac', 'TASK/42', 'original')
   expect(list).toHaveLength(1)
   expect(list[0]?.roots).toHaveLength(1)
@@ -40,13 +40,13 @@ test('다른 저장소에 속한 검색 결과도 부모 아래에 한 번만 �
   ).toBe('p')
   expect(repos[0]?.worktrees[0]?.id).toBe('p')
 })
-test('활성 도구와 접힌 열은 표시 폭 계산에 반영한다', () => {
+test('counts active tools and collapsed columns when computing the display width', () => {
   expect(visibleTools(150, ['files', 'git', 'checks', 'tickets'], 'tickets')).toEqual(['tickets'])
   expect(fitWidths({ left: 480, right: 720 }, 1160, { left: true, right: false })).toEqual({ left: 480, right: 551 })
   expect(fitWidths({ left: 480, right: 720 }, 1160, { left: false, right: true })).toEqual({ left: 480, right: 720 })
   expect(workspaceKey({ hostId: 'a:b', worktreeId: 'c' })).not.toBe(workspaceKey({ hostId: 'a', worktreeId: 'b:c' }))
 })
-test.each([50, 1000])('%i개 워크트리에서 선택한 항목만 찾는다', (count) => {
+test.each([50, 1000])('finds only the selected item among %i worktrees', (count) => {
   const tree = [
     {
       ...repos[0]!,
@@ -61,7 +61,7 @@ test.each([50, 1000])('%i개 워크트리에서 선택한 항목만 찾는다', 
   expect(workspaceList(tree, [], 'mac', 'item-42!', 'name').list[0]?.roots.map((n) => n.wt.id)).toEqual(['42'])
 })
 
-test('고정한 부모를 따라가는 다른 저장소의 자식은 두 번 고정하지 않는다', () => {
+test('does not pin a child from another repository twice when it follows its pinned parent', () => {
   const rows = structuredClone(repos)
   rows[0]!.worktrees[0]!.pinned = true
   rows[1]!.worktrees[0]!.pinned = true
@@ -77,7 +77,7 @@ test('고정한 부모를 따라가는 다른 저장소의 자식은 두 번 고
   expect(revealKeys('mac', rows, 'c', 'both')).toEqual(['h:mac', 'g:mac:g', 'r:mac:one', 'w:mac:p'])
   expect(workspaceList(rows, [], 'mac', '', 'original').pinned).toEqual([])
 })
-test('고정한 자식과 그 후손을 독립된 목록으로 옮기고 정렬한다', () => {
+test('moves a pinned child and its descendants to a separate list and sorts them', () => {
   const rows = structuredClone(repos)
   rows[0]!.worktrees[1]!.pinned = true
   rows[1]!.worktrees[0]!.pinned = true

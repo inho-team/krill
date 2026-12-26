@@ -10,7 +10,7 @@ const key = (code: string, mods = '') => ({
   shiftKey: mods.includes('s'),
 })
 
-test('맥과 나머지의 기본 키가 orca와 같다', () => {
+test('default keys on Mac and elsewhere match orca', () => {
   expect(tabKey(key('KeyT', 'ms'), true)).toEqual({ type: 'reopen' })
   expect(tabKey(key('KeyT', 'cs'), false)).toEqual({ type: 'reopen' })
   expect(tabKey(key('KeyT', 'm'), true)).toBeUndefined()
@@ -25,7 +25,7 @@ test('맥과 나머지의 기본 키가 orca와 같다', () => {
   expect(tabKey(key('Digit3', 'a'), false)).toEqual({ type: 'index', index: 2 })
 })
 
-test('셸과 칸이 쓰는 키는 뺏지 않는다', () => {
+test('does not take keys used by the shell or panes', () => {
   expect(tabKey(key('BracketRight', 'm'), true)).toBeUndefined()
   expect(tabKey(key('Tab'), true)).toBeUndefined()
   expect(tabKey(key('Tab', 'm'), true)).toBeUndefined()
@@ -34,7 +34,7 @@ test('셸과 칸이 쓰는 키는 뺏지 않는다', () => {
   expect(tabKey(key('Digit3', 'a'), true)).toBeUndefined()
 })
 
-test('옮길 탭은 끝에서 처음으로 돌고, 종류를 가리면 그 안에서만 돈다', () => {
+test('moving between tabs wraps from the end to the start, and stays within a kind when one is given', () => {
   const tabs = [
     { id: 'a', kind: 'terminal' },
     { id: 'b', kind: 'file' },

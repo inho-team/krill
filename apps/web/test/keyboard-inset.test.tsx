@@ -7,7 +7,7 @@ import { shouldShowKeys } from '../src/mobile/layout.js'
 import { MobileApp } from '../src/mobile/MobileApp.js'
 import { connectedHost, fakeClient, sampleTree } from './fake-client.js'
 
-/** 시험용 visualViewport. 자판이 열리면 height만 줄어든다. */
+/** A visualViewport for tests. Only height shrinks when the keyboard opens. */
 class Viewport extends EventTarget {
   height = window.innerHeight
   offsetTop = 0
@@ -43,22 +43,25 @@ async function rig(kind: 'wide' | 'phone') {
   await flush()
 }
 
-test.each(['wide', 'phone'] as const)('%s: 자판이 가린 만큼 앱이 줄고, 닫히면 돌아온다', async (kind) => {
-  await rig(kind)
-  expect(root().style.height).toBe('100dvh')
-  vv.set({ height: window.innerHeight - 300 })
-  expect(root().style.height).toBe('calc(100dvh - 300px)')
-  vv.set({ height: window.innerHeight })
-  expect(root().style.height).toBe('100dvh')
-})
+test.each(['wide', 'phone'] as const)(
+  '%s: the app shrinks by what the keyboard covers and returns when it closes',
+  async (kind) => {
+    await rig(kind)
+    expect(root().style.height).toBe('100dvh')
+    vv.set({ height: window.innerHeight - 300 })
+    expect(root().style.height).toBe('calc(100dvh - 300px)')
+    vv.set({ height: window.innerHeight })
+    expect(root().style.height).toBe('100dvh')
+  },
+)
 
-test('두 손가락으로 확대한 것은 자판으로 보지 않는다', async () => {
+test('pinch zoom is not taken for a keyboard', async () => {
   await rig('wide')
   vv.set({ height: window.innerHeight / 2, scale: 2, offsetTop: 40 })
   expect(root().style.height).toBe('100dvh')
 })
 
-test('단축키 줄은 폰 화면과, 등록한 기기의 터치 화면에 둔다', () => {
+test('the shortcut row is on phone screens and on touch screens of registered devices', () => {
   expect(shouldShowKeys({ kind: 'device' }, true, false)).toBe(true)
   expect(shouldShowKeys({ kind: 'device' }, false, true)).toBe(true)
   expect(shouldShowKeys({ kind: 'device' }, false, false)).toBe(false)

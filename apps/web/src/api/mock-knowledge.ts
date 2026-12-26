@@ -47,7 +47,8 @@ const PDF = Array.from(
         : `How to handle database connections ${i + 1}. Opening a connection takes time.\nSo connections opened in advance are shared.`
     }\n${'Holding one connection for a long time makes other requests wait. '.repeat(12)}\n\n`,
 ).join('')
-const CSV = '<!-- 행 2 -->\nTerm: SLA\nMeaning: service level agreement\n\n<!-- 행 3 -->\nTerm: RTO\nMeaning: recovery time objective\n'
+const CSV =
+  '<!-- 행 2 -->\nTerm: SLA\nMeaning: service level agreement\n\n<!-- 행 3 -->\nTerm: RTO\nMeaning: recovery time objective\n'
 
 /** A fake knowledge feature. Answers appear after a short delay. */
 export function createMockKnowledge(
@@ -242,7 +243,8 @@ export function createMockKnowledge(
     source: async (topic, at) => sourceOf(topic, at),
     add: async (topic, q) => {
       topicOf(topic)
-      const text = q.kind === 'paste' ? q.text : 'Text extracted from the file. You can ask about it once reading finishes.'
+      const text =
+        q.kind === 'paste' ? q.text : 'Text extracted from the file. You can ask about it once reading finishes.'
       const same = sources.find((s) => s.topicId === topic && q.kind === 'paste' && texts.get(s.id) === text)
       if (same) return { source: same, duplicate: true }
       const name = q.kind === 'file' ? (fileName(q.file) ?? 'file.txt') : ''

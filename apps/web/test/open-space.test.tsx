@@ -18,7 +18,7 @@ afterEach(() => {
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 const space = (id: string, over: Partial<BrowserSpaceView> = {}): BrowserSpaceView => ({
   id,
-  name: `공간 ${id}`,
+  name: `Space ${id}`,
   state: 'waiting',
   running: false,
   ask: { id: 'a', kind: 'handoff', reason: 'x' },
@@ -36,7 +36,7 @@ async function rig() {
         who={undefined}
         lang="ko"
         onLang={vi.fn()}
-        renderTab={(t) => <p>본문 {t.kind === 'space' || t.kind === 'agent' ? t.title : ''}</p>}
+        renderTab={(t) => <p>Body {t.kind === 'space' || t.kind === 'agent' ? t.title : ''}</p>}
       />
     </I18nProvider>,
   )
@@ -48,16 +48,16 @@ async function rig() {
 const fromAlert = (id: string) =>
   act(() => void sw.dispatchEvent(new MessageEvent('message', { data: { type: 'open-space', space: id } })))
 
-test('목록이 온 뒤 공간을 열고 주소의 space를 지운다', async () => {
+test('opens the space after the list arrives and removes space from the address', async () => {
   history.replaceState(null, '', '/?mock=1&space=sp_b')
   const { push } = await rig()
   expect(location.search).toBe('?mock=1')
   expect(screen.queryByText(/본문/)).toBeNull()
   push(space('sp_a'), space('sp_b'))
-  expect(screen.getByText('본문 공간 sp_b')).toBeTruthy()
+  expect(screen.getByText('Body Space sp_b')).toBeTruthy()
 })
 
-test('끝난 공간이면 열지 않고, 나중에 같은 화면이 저절로 바뀌지도 않는다', async () => {
+test('does not open a finished space, and the screen does not change by itself later', async () => {
   history.replaceState(null, '', '/?space=sp_b')
   const { push } = await rig()
   push(space('sp_a'))
@@ -66,21 +66,21 @@ test('끝난 공간이면 열지 않고, 나중에 같은 화면이 저절로 �
   expect(screen.getByRole('heading', { name: 'Bots' })).toBeTruthy()
 })
 
-test('열린 창에서 알림을 누르면 그 공간으로 간다', async () => {
+test('pressing a notification in an open window goes to that space', async () => {
   const { push } = await rig()
   push(space('sp_a'))
   fromAlert('sp_a')
-  expect(screen.getByText('본문 공간 sp_a')).toBeTruthy()
-  // 자던 폰은 목록보다 알림이 먼저 온다.
+  expect(screen.getByText('Body Space sp_a')).toBeTruthy()
+  // On a phone that was asleep, the notification arrives before the list.
   fromAlert('sp_c')
   push(space('sp_a'), space('sp_c'))
-  expect(screen.getByText('본문 공간 sp_c')).toBeTruthy()
+  expect(screen.getByText('Body Space sp_c')).toBeTruthy()
 })
 
-test('공간은 Spaces에만 보이고 누르면 연다', async () => {
+test('spaces appear only under Spaces, and pressing one opens it', async () => {
   const { push } = await rig()
   push(space('sp_run', { state: 'agent', running: true }), space('sp_ask'))
-  // Bots에는 팀과 Bot만 있다.
+  // Bots holds only teams and bots.
   expect(screen.queryByRole('group', { name: '브라우저 공간' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '스페이스' }))
   const rows = () =>
@@ -90,14 +90,14 @@ test('공간은 Spaces에만 보이고 누르면 연다', async () => {
   expect(rows()[0]).toMatch(/sp_run/)
   expect(screen.getByText('도움 필요 · 1')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: /sp_ask/ }))
-  expect(screen.getByText('본문 공간 sp_ask')).toBeTruthy()
+  expect(screen.getByText('Body Space sp_ask')).toBeTruthy()
 })
 
 const chats = (...ids: string[]) => ({
   v: 1 as const,
   type: 'agents.changed' as const,
   hostId: 'h1',
-  sessions: ids.map((sessionId) => summary({ sessionId, title: `채팅 ${sessionId}` })),
+  sessions: ids.map((sessionId) => summary({ sessionId, title: `Chat ${sessionId}` })),
   available: [],
 })
 const fromChatAlert = (sessionId: string) =>
@@ -108,21 +108,21 @@ const fromChatAlert = (sessionId: string) =>
       ),
   )
 
-test('앱 조작 알림은 그 채팅을 연다(꺼져 있었을 때)', async () => {
+test('an app control notification opens its chat (when closed)', async () => {
   history.replaceState(null, '', '/?mock=1&chatHost=h1&chat=s2')
   const { fake } = await rig()
   expect(location.search).toBe('?mock=1')
   act(() => fake.emit(chats('s1', 's2')))
-  expect(screen.getByText('본문 채팅 s2')).toBeTruthy()
+  expect(screen.getByText('Body Chat s2')).toBeTruthy()
 })
 
-test('앱 조작 알림은 그 채팅을 연다(열려 있었을 때). 닫힌 채팅은 열지 않는다', async () => {
+test('an app control notification opens its chat (when open), and does not open a closed chat', async () => {
   const { fake } = await rig()
   act(() => fake.emit(chats('s1')))
   fromChatAlert('s1')
-  expect(screen.getByText('본문 채팅 s1')).toBeTruthy()
+  expect(screen.getByText('Body Chat s1')).toBeTruthy()
   fromChatAlert('s9')
   act(() => fake.emit(chats('s1', 's3')))
   act(() => fake.emit(chats('s1', 's3', 's9')))
-  expect(screen.queryByText('본문 채팅 s9')).toBeNull()
+  expect(screen.queryByText('Body Chat s9')).toBeNull()
 })

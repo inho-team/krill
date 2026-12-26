@@ -555,7 +555,7 @@ test('조작할 수 없으면 키를 가로채지 않고, 다시 연결하는 �
     expect(closeTab()).toBe(true)
     expect(accent()).toBe(false)
     expect(onWindow).toHaveBeenCalledTimes(1)
-    // 서버가 알린 오류와 멈춘 화면.
+    // Errors reported by the server and a stalled screen.
     act(() => conn().handlers.status({ type: 'status', state: 'error', code: 'helper_failed' }))
     expect(closeTab()).toBe(true)
     setHosts(mini({ state: 'connected', screen: { enabled: false } }))
@@ -570,12 +570,12 @@ test('조작할 수 없으면 키를 가로채지 않고, 다시 연결하는 �
   }
 })
 
-test('초점을 받는 칸은 글을 쓰는 칸이 아니다', async () => {
+test('the element that takes focus is not a text field', async () => {
   await setup()
   expect(pane().matches('input, textarea, [contenteditable]')).toBe(false)
 })
 
-test('키를 누른 채 초점을 잃거나 창이 초점을 잃으면 release를 보내고 연결은 둔다', async () => {
+test('losing focus or blurring the window while a key is held sends release and keeps the connection', async () => {
   const { conn } = await setup()
   goLive(conn())
   act(() => pane().focus())
@@ -588,11 +588,11 @@ test('키를 누른 채 초점을 잃거나 창이 초점을 잃으면 release�
   expect(conn().closed).toBe(false)
 })
 
-test('포인터: 누르고 끌고 떼며, 두 번째 손가락과 밖에서 누른 채 들어온 포인터는 누르지 않는다', async () => {
+test('pointer: presses, drags and releases; ignores a second finger and a pointer that enters already pressed', async () => {
   const { conn } = await setup()
   const at = (pointerId: number, clientX: number, buttons: number) => ({ pointerId, clientX, clientY: 50, buttons })
   const sent = (x: number, buttons: number) => ({ type: 'pointer', x, y: 0.5, buttons, clicks: 1 })
-  // 그림이 나오기 전의 누름은 보내지 않는다.
+  // A press before the first picture is not sent.
   fireEvent.pointerDown(canvas(), at(1, 100, 1))
   goLive(conn())
   fireEvent.pointerMove(canvas(), at(1, 100, 1))
@@ -605,7 +605,7 @@ test('포인터: 누르고 끌고 떼며, 두 번째 손가락과 밖에서 누�
   await advance(45)
   expect(inputs(conn())).toEqual([sent(0.5, 0), sent(0.5, 1), sent(0.75, 1), sent(0.75, 0)])
   conn().sent.length = 0
-  // 끄는 중에 창이 초점을 잃으면 뗀 것으로 본다.
+  // If the window loses focus during a drag, treat it as released.
   fireEvent.pointerDown(canvas(), at(1, 20, 2))
   fireEvent.blur(window)
   fireEvent.pointerMove(canvas(), at(1, 40, 2))
@@ -616,14 +616,14 @@ test('포인터: 누르고 끌고 떼며, 두 번째 손가락과 밖에서 누�
   expect(inputs(conn())).toEqual([sent(0.75, 1), release])
 })
 
-test('휠을 보내고 페이지는 움직이지 않는다', async () => {
+test('sends the wheel without scrolling the page', async () => {
   const { conn } = await setup()
   goLive(conn())
   expect(fireEvent.wheel(canvas(), { deltaY: 12 })).toBe(false)
   expect(inputs(conn())).toEqual([{ type: 'wheel', dx: 0, dy: 12 }])
 })
 
-test('단축키 단추는 눌린 키를 남기지 않고 초점을 화면으로 돌린다', async () => {
+test('shortcut buttons leave no key held and return focus to the screen', async () => {
   const { conn } = await setup()
   const bar = within(screen.getByRole('toolbar'))
   const names = ['한/영', '앱 전환', 'Spotlight', 'Mission Control']
@@ -631,7 +631,7 @@ test('단축키 단추는 눌린 키를 남기지 않고 초점을 화면으로 
   const button = (name: string) => bar.getByRole('button', { name }) as HTMLButtonElement
   expect(button('한/영').disabled).toBe(true)
   goLive(conn())
-  // 누르는 순간 초점이 단추로 옮겨 가지 않는다.
+  // Pressing the button does not move focus to it.
   expect(fireEvent.mouseDown(button('앱 전환'))).toBe(false)
   fireEvent.click(button('앱 전환'))
   expect(document.activeElement).toBe(pane())
@@ -643,7 +643,7 @@ test('단축키 단추는 눌린 키를 남기지 않고 초점을 화면으로 
   ])
 })
 
-test('보기 전용이면 입력을 보내지 않고 ack만 보낸다', async () => {
+test('view only sends acks but no input', async () => {
   const { conn, setActive } = await setup()
   goLive(conn(), { ...live, canControl: false })
   expect(state()).toBe('live')
@@ -664,7 +664,7 @@ test('보기 전용이면 입력을 보내지 않고 ack만 보낸다', async ()
   expect(conn().sent).toEqual([{ type: 'ack', frames: 1 }])
 })
 
-test('폰에서는 단축키 단추 없이 한 손가락으로 누르고 끈다', async () => {
+test('on a phone, one finger presses and drags, with no shortcut buttons', async () => {
   const { conn } = await setup({ mobile: true })
   goLive(conn())
   expect(screen.queryByRole('button')).toBeNull()
@@ -678,7 +678,7 @@ test('폰에서는 단축키 단추 없이 한 손가락으로 누르고 끈다'
   ])
 })
 
-test('빠르게 끌고 놓으면 마지막 위치까지 누른 채 이동한 뒤 뗀다', async () => {
+test('a fast drag and drop moves to the last position while pressed, then releases', async () => {
   const { conn } = await setup()
   goLive(conn())
   const at = (clientX: number, buttons: number) => ({ pointerId: 1, clientX, clientY: 50, buttons })
@@ -695,7 +695,7 @@ test('빠르게 끌고 놓으면 마지막 위치까지 누른 채 이동한 뒤
   ])
 })
 
-test('한/영 단추를 40번 눌러도 매번 Ctrl+Space를 순서대로 누르고 뗀다', async () => {
+test('pressing the Korean/English button 40 times presses and releases Ctrl+Space in order every time', async () => {
   const { conn } = await setup()
   goLive(conn())
   const button = within(screen.getByRole('toolbar')).getByRole('button', { name: '한/영' })
@@ -709,7 +709,7 @@ test('한/영 단추를 40번 눌러도 매번 Ctrl+Space를 순서대로 누르
   )
 })
 
-test('한/영 단추는 입력 전환 중 키를 순서대로 보관하고 초점을 잃으면 예약을 취소한다', async () => {
+test('the Korean/English button queues keys in order while the input source switches and drops the queue when focus is lost', async () => {
   const { conn } = await setup()
   goLive(conn())
   const press = () => fireEvent.click(screen.getByRole('button', { name: '한/영' }))
@@ -733,7 +733,7 @@ test('한/영 단추는 입력 전환 중 키를 순서대로 보관하고 초�
   expect(inputs(conn()).at(-1)).toEqual(release)
 })
 
-test('캡처 중 이동의 buttons가 0이어도 놓을 때까지 끌고 다음 클릭 전에 놓는다', async () => {
+test('a drag continues until release even if captured moves report buttons 0, and releases before the next click', async () => {
   const { conn } = await setup()
   goLive(conn())
   const at = (clientX: number, buttons: number) => ({ pointerId: 4, clientX, clientY: 50, buttons })
@@ -753,7 +753,7 @@ test('캡처 중 이동의 buttons가 0이어도 놓을 때까지 끌고 다음 
   expect(inputs(conn()).at(-1)).toEqual(release)
 })
 
-test('캡처 해제 뒤 pointerup이 오지 않으면 원격 버튼을 뗀다', async () => {
+test('releases the remote button when pointerup never arrives after capture is lost', async () => {
   const { conn } = await setup()
   goLive(conn())
   const at = { pointerId: 4, clientX: 10, clientY: 50, buttons: 1 }

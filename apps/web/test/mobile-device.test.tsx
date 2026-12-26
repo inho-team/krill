@@ -123,7 +123,7 @@ test('touch events map to touch input', async () => {
   fireEvent.pointerDown(canvas, at(50, 100))
   fireEvent.pointerMove(canvas, at(50, 150))
   fireEvent.pointerUp(canvas, at(50, 150))
-  // 취소되면 end로 끝낸다.
+  // When cancelled, finishes with end.
   fireEvent.pointerDown(canvas, at(10, 20))
   fireEvent.pointerCancel(canvas, at(10, 20))
   fireEvent.pointerMove(canvas, at(30, 40))
@@ -134,7 +134,7 @@ test('touch events map to touch input', async () => {
     { type: 'touch', phase: 'begin', x: 0.1, y: 0.1 },
     { type: 'touch', phase: 'end', x: 0.1, y: 0.1 },
   ])
-  // 페이지가 스크롤·확대되지 않게 한다.
+  // Keeps the page from scrolling and zooming.
   expect(canvas.style.touchAction).toBe('none')
 })
 
@@ -142,9 +142,9 @@ test('toolbar collapses below screen', async () => {
   await setup()
   const toolbar = screen.getByRole('toolbar')
   const canvas = document.querySelector('canvas')!
-  // 도구 줄은 화면 뒤(아래)에 있다.
+  // The toolbar is after (below) the screen.
   expect(canvas.compareDocumentPosition(toolbar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  // 자주 쓰는 것만 보이고 나머지는 더보기 뒤에 접혀 있다.
+  // Only the frequently used ones show; the rest are folded behind More.
   expect(within(toolbar).getByRole('button', { name: 'Home' })).toBeTruthy()
   expect(within(toolbar).getByRole('button', { name: 'Type on device' })).toBeTruthy()
   expect(within(toolbar).queryByRole('button', { name: 'Rotate' })).toBeNull()
@@ -154,7 +154,7 @@ test('toolbar collapses below screen', async () => {
   expect(within(toolbar).getByRole('button', { name: 'Shut down' })).toBeTruthy()
 })
 
-// 폰 자판은 keydown 대신 beforeinput·input으로만 글자를 줄 때가 있다.
+// Phone keyboards sometimes give text only through beforeinput and input instead of keydown.
 const inputEvent = (type: 'beforeinput' | 'input', box: HTMLElement, init: InputEventInit) => {
   const e = new InputEvent(type, { bubbles: true, cancelable: true, ...init })
   act(() => void box.dispatchEvent(e))
@@ -167,12 +167,12 @@ test('phone keyboard: beforeinput + input pair is sent once', async () => {
   fireEvent.keyDown(box, { key: 'Unidentified' })
   const before = inputEvent('beforeinput', box, { inputType: 'insertText', data: 'a' })
   expect(before.defaultPrevented).toBe(true)
-  // 막히지 않아 input이 따라와도 그 한 번만 건너뛴다.
+  // If it is not blocked and input follows, skips just that one.
   inputEvent('input', box, { inputType: 'insertText', data: 'a' })
   expect(conn.sent).toEqual([{ type: 'text', text: 'a' }])
 })
 
-/** 브라우저가 칸에 글자를 넣은 뒤 input을 보낸 것처럼 한다. */
+/** Acts as if the browser put the text into the field and then sent input. */
 const typeInto = (box: HTMLElement, init: InputEventInit) => {
   ;(box as HTMLTextAreaElement).value += init.data ?? ''
   inputEvent('input', box, init)
@@ -215,7 +215,7 @@ test('phone keyboard: composition then insertText input with the same data sends
   fireEvent.compositionEnd(box, { data: '한' })
   typeInto(box, { inputType: 'insertText', data: '한' })
   expect(conn.sent).toEqual([{ type: 'text', text: '한' }])
-  // 다음 글자는 다시 보낸다.
+  // The next character is sent again.
   typeInto(box, { inputType: 'insertText', data: '한' })
   expect(conn.sent).toHaveLength(2)
 })
@@ -241,7 +241,7 @@ test('phone keyboard: Enter during composition flushes the text then sends enter
     { type: 'key', key: 'enter' },
   ])
   expect(box.value).toBe('')
-  // 조합이 끝난 것으로 보고 다음 글자는 다시 보낸다.
+  // Treats the composition as ended and sends the next character again.
   inputEvent('beforeinput', box, { inputType: 'insertText', data: 'a' })
   expect(conn.sent).toHaveLength(3)
 })
@@ -266,7 +266,7 @@ test('phone keyboard: deleteContentBackward and line break map to keys', async (
   expect(del.defaultPrevented).toBe(true)
   inputEvent('beforeinput', box, { inputType: 'insertLineBreak' })
   inputEvent('beforeinput', box, { inputType: 'insertParagraph' })
-  // 조합 중 지우기는 조합 글자를 고치는 것이라 보내지 않는다.
+  // Deleting during composition edits the composed character, so it is not sent.
   inputEvent('beforeinput', box, { inputType: 'deleteContentBackward', isComposing: true })
   expect(conn.sent).toEqual([
     { type: 'key', key: 'backspace' },

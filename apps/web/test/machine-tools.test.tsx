@@ -44,7 +44,7 @@ function rig(setup: (c: ReturnType<typeof fakeClient>['client']) => void = () =>
   return { client, notify, onOpenUrl }
 }
 
-test('워크트리의 포트만 세고, 확인한 뒤에만 끝낸다', async () => {
+test('counts only worktree ports, and ends one only after confirmation', async () => {
   const stop = vi.fn(async () => ({ state: 'refused' as const, reason: 'Ownership changed.' }))
   const { onOpenUrl } = rig(
     (c) => {
@@ -65,10 +65,10 @@ test('워크트리의 포트만 세고, 확인한 뒤에만 끝낸다', async ()
   expect(within(menu).getAllByText('app / main')).toHaveLength(2)
   fireEvent.click(within(menu).getByRole('button', { name: 'Open 5173' }))
   expect(onOpenUrl).toHaveBeenLastCalledWith('http://localhost:5173', 'h1')
-  // 다른 기기의 포트는 그 기기의 localhost로 연다.
+  // Ports on another device open as that device's localhost.
   fireEvent.click(within(menu).getByRole('button', { name: 'Open 3000' }))
   expect(onOpenUrl).toHaveBeenLastCalledWith('http://localhost:5173', 'h2')
-  // 워크트리의 것이 아니면 끝낼 수 없다.
+  // Those not belonging to a worktree cannot be ended.
   expect(within(menu).queryByRole('button', { name: 'Stop 5432' })).toBeNull()
   fireEvent.click(within(menu).getByRole('button', { name: 'Stop 5173' }))
   expect(stop).not.toHaveBeenCalled()
@@ -80,7 +80,7 @@ test('워크트리의 포트만 세고, 확인한 뒤에만 끝낸다', async ()
   expect(within(menu).getByRole('status').textContent).toBe('Not stopped: Ownership changed.')
 })
 
-test('리소스는 열어 둔 동안에만 읽고, 못 읽은 기기는 까닭을 보인다', async () => {
+test('reads resources only while open, and shows the reason for devices that could not be read', async () => {
   const read = vi.fn(async (h: string) => {
     if (h === 'h2') throw new Error('timeout')
     return {
@@ -106,7 +106,7 @@ test('리소스는 열어 둔 동안에만 읽고, 못 읽은 기기는 까닭�
   expect(sizeText(1.5 * 1024 ** 3)).toBe('1.5GB')
 })
 
-test('올릴 것이 없으면 업데이트를 숨기고, 있으면 누른 것만 실행한다', async () => {
+test('hides updates when there is nothing to upgrade, and otherwise runs only the pressed one', async () => {
   rig()
   await flush()
   expect(screen.queryByRole('button', { name: /agent updates/ })).toBeNull()
@@ -132,7 +132,7 @@ test('올릴 것이 없으면 업데이트를 숨기고, 있으면 누른 것만
   expect(screen.getByRole('alert').textContent).toContain('EACCES')
 })
 
-test('절전 방지는 데스크톱 앱에만 있고 세 방식과 화면 켜 두기를 고른다', async () => {
+test('keep awake exists only in the desktop app, with three modes and keeping the display on', async () => {
   rig()
   await flush()
   expect(screen.queryByRole('button', { name: /Keep awake/ })).toBeNull()
@@ -154,7 +154,7 @@ test('절전 방지는 데스크톱 앱에만 있고 세 방식과 화면 켜 �
   expect(screen.getByRole('button', { name: 'Keep awake · Off' }).getAttribute('data-on')).toBe('false')
 })
 
-test('Pitter의 새 버전을 보이고, 누르면 데스크톱의 확인을 부른다. 최신이 되면 사라진다', async () => {
+test('shows a new Pitter version, pressing it calls the desktop confirmation, and it disappears once up to date', async () => {
   let tell: (n: AppUpdate | undefined) => void = () => {}
   const check = vi.fn(async () => true)
   window.pitter = {

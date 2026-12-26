@@ -29,7 +29,7 @@ function open(task: FileTask, prepare?: (store: ReturnType<typeof createPitterSt
 }
 const disabled = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name }).disabled
 
-test('새 파일은 고른 폴더에서 시작하고, 만들면 편집기로 연다', async () => {
+test('a new file starts in the chosen folder and opens in the editor once created', async () => {
   const d = open({ op: 'new', path: 'docs', folder: true })
   expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('docs/')
   expect(disabled('Create')).toBe(true)
@@ -46,7 +46,7 @@ test('새 파일은 고른 폴더에서 시작하고, 만들면 편집기로 연
   expect(d.onClose).toHaveBeenCalled()
 })
 
-test('이미 있는 이름이면 덮어쓰지 않았다고 알리고 창을 남긴다', async () => {
+test('for an existing name, says it was not overwritten and keeps the dialog', async () => {
   const d = open({ op: 'rename', path: 'a.md', folder: false }, (s) => s.openFile(REF, 'a.md'))
   d.fake.files.changed = 'exists'
   expect(disabled('Rename')).toBe(true)
@@ -57,7 +57,7 @@ test('이미 있는 이름이면 덮어쓰지 않았다고 알리고 창을 남�
   expect(d.onClose).not.toHaveBeenCalled()
 })
 
-test('폴더 이름을 바꾸면 그 아래 열린 파일이 쓰던 글을 지닌 채 따라간다', async () => {
+test('renaming a folder makes open files under it follow with their text', async () => {
   const d = open({ op: 'rename', path: 'docs', folder: true }, (s) => {
     const id = s.openFile(REF, 'docs/a.md')
     s.editFile(id, { path: 'docs/a.md', content: 'a', truncated: false, size: 1, version: 'v' })
@@ -72,7 +72,7 @@ test('폴더 이름을 바꾸면 그 아래 열린 파일이 쓰던 글을 지�
   expect(d.store.get().drafts[d.files()[0]!.id]!.text).toBe('mine')
 })
 
-test('폴더는 이름을 입력해야 지우고, 저장하지 않은 글이 있는 탭은 남긴다', async () => {
+test('a folder is deleted only after typing its name, and tabs with unsaved text stay', async () => {
   const d = open({ op: 'delete', path: 'src/docs', folder: true }, (s) => {
     const id = s.openFile(REF, 'src/docs/a.md')
     s.editFile(id, { path: 'src/docs/a.md', content: 'a', truncated: false, size: 1, version: 'v' })
@@ -87,7 +87,7 @@ test('폴더는 이름을 입력해야 지우고, 저장하지 않은 글이 있
   expect(d.files().map((t) => t.path)).toEqual(['src/docs/a.md'])
 })
 
-test('답을 잃으면 됐다고도 안 됐다고도 하지 않고 목록을 다시 읽는다', async () => {
+test('when the answer is lost, claims neither success nor failure and rereads the list', async () => {
   const d = open({ op: 'delete', path: 'a.md', folder: false }, (s) => s.openFile(REF, 'a.md'))
   d.fake.files.fail = new ApiFailure({ code: 'outcome_unknown', message: 'x' })
   await d.press('Delete')
